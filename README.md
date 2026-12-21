@@ -10,7 +10,7 @@
 | [dsh-session-history](dsh-session-history) | 0.6.3 | 各 agent（Claude Code、Codex 等）的对话历史：原始记录归档、原文日志与工具记录离线检索，以一个共用技能提供给所有 agent |
 | [dsh-session-fee](dsh-session-fee) | 1.0.4 | 按原厂 API 价格估算会话及子代理费用，在详情页编辑模型价格与排序 |
 | [dsh-default-reasoning](dsh-default-reasoning) | 0.1.4 | 在「设置 → 模型」统一选择默认推理档位，并按各模型的可用档位映射 |
-| [dsh-session-labels](dsh-session-labels) | 0.1.6 | Finder 风格会话标签：悬浮按钮与右键打标、标题着色或标签符号、视图筛选 |
+| [dsh-session-labels](dsh-session-labels) | 0.2.0 | Finder 风格会话标签：悬浮按钮与右键打标、标题着色或标签符号、视图筛选、新会话默认标签 |
 | [dsh-settings-customizer](dsh-settings-customizer) | 1.0.2 | 界面定制：编排设置菜单、左侧栏和会话标签，保存名称、图标、显隐与固定偏好 |
 | [dsh-speed-pair](dsh-speed-pair) | 0.1.1 | 输出速度改双口径 `X(Y) tok/s`：括号外是首字后的解码速度，括号内是含首字延迟的整段速度 |
 | [dsh-zh-slash](dsh-zh-slash) | 0.1.2 | 用「、」唤出原生 `/` 命令菜单 |
@@ -106,7 +106,7 @@ git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-pi-mode@2.0.0&path:
 git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-session-history@0.6.3&path:/dsh-session-history
 git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-session-fee@1.0.4&path:/dsh-session-fee
 git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-default-reasoning@0.1.4&path:/dsh-default-reasoning
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-session-labels@0.1.6&path:/dsh-session-labels
+git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-session-labels@0.2.0&path:/dsh-session-labels
 git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-settings-customizer@1.0.2&path:/dsh-settings-customizer
 git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-speed-pair@0.1.1&path:/dsh-speed-pair
 git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-zh-slash@0.1.2&path:/dsh-zh-slash

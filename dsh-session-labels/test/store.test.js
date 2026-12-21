@@ -182,3 +182,53 @@ test('remote content hits intersect tags and preserve truncation metadata', () =
   assert.equal(result.items.length, 2);
   assert.equal(filterSearch(result, {}, { ids: [] }), result);
 });
+test('default label switch keeps its selection and follows tag deletion', () => {
+  let state = create(create(emptyState(), 'A'), 'B');
+  assert.equal(state.defaultEnabled, false);
+  assert.equal(state.defaultTagId, null);
+  state = reduce(state, { op: 'default', enabled: true });
+  assert.equal(state.defaultEnabled, true);
+  assert.equal(state.defaultTagId, 'A');
+  state = reduce(state, { op: 'default', tagId: 'B' });
+  assert.equal(state.defaultTagId, 'B');
+  state = reduce(state, { op: 'default', enabled: false });
+  assert.equal(state.defaultEnabled, false);
+  assert.equal(state.defaultTagId, 'B');
+  assert.throws(() => reduce(state, { op: 'default', tagId: 'missing' }), /标签已不存在/);
+  assert.throws(() => reduce(state, { op: 'default', enabled: 'yes' }), /布尔值/);
+  assert.throws(() => reduce(emptyState(), { op: 'default', enabled: true }), /先创建标签/);
+  state = reduce(reduce(state, { op: 'default', enabled: true }), { op: 'remove', id: 'B' });
+  assert.equal(state.defaultEnabled, false);
+  assert.equal(state.defaultTagId, null);
+});
+test('opening an old store adds default fields once and drops stale targets', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'yxsl-'));
+  const path = join(dir, 'labels.sqlite');
+  try {
+    const db = new DatabaseSync(path);
+    db.exec('CREATE TABLE labels (id INTEGER PRIMARY KEY CHECK(id=1), value TEXT NOT NULL)');
+    db.prepare('INSERT INTO labels VALUES (1, ?)').run(JSON.stringify({
+      version: 1, revision: 4, tags: [{ id: 'A', name: 'A', color: '#FF3B30' }], assignments: {}, appearance: 'tint'
+    }));
+    db.close();
+    const store = openStore(path);
+    try {
+      const state = store.snapshot();
+      assert.equal(state.defaultEnabled, false);
+      assert.equal(state.defaultTagId, null);
+    } finally { store.close(); }
+
+    const db2 = new DatabaseSync(path);
+    db2.prepare('UPDATE labels SET value=? WHERE id=1').run(JSON.stringify({
+      version: 1, revision: 4, tags: [{ id: 'A', name: 'A', color: '#FF3B30' }], assignments: {}, appearance: 'tint',
+      defaultEnabled: true, defaultTagId: 'gone'
+    }));
+    db2.close();
+    const again = openStore(path);
+    try {
+      const state = again.snapshot();
+      assert.equal(state.defaultEnabled, false);
+      assert.equal(state.defaultTagId, null);
+    } finally { again.close(); }
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

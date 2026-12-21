@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 
-export const emptyState = () => ({ version: 1, revision: 0, tags: [], assignments: {}, appearance: 'tint' });
+export const emptyState = () => ({ version: 1, revision: 0, tags: [], assignments: {}, appearance: 'tint', defaultEnabled: false, defaultTagId: null });
 export function invalid(message, status = 400) { return Object.assign(new Error(message), { status }); }
 const own = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
 function text(value, label, max = 64) {
@@ -54,6 +54,7 @@ export function reduce(state, command, idFactory = randomUUID) {
     case 'remove': {
       findTag(next, command.id);
       next.tags = next.tags.filter(tag => tag.id !== command.id);
+      if (next.defaultTagId === command.id) { next.defaultTagId = null; next.defaultEnabled = false; }
       for (const [id, tags] of Object.entries(next.assignments)) {
         const kept = tags.filter(tag => tag !== command.id);
         if (kept.length) next.assignments[id] = kept;
@@ -82,6 +83,22 @@ export function reduce(state, command, idFactory = randomUUID) {
     case 'appearance':
       if (!['tint', 'marks'].includes(command.value)) throw invalid('无效显示方式');
       next.appearance = command.value; break;
+    case 'default': {
+      if (command.enabled !== undefined) {
+        if (typeof command.enabled !== 'boolean') throw invalid('enabled 须为布尔值');
+        if (command.enabled && !next.defaultTagId) {
+          // 先开开关再选标签时先落到第一个标签，之后可在下拉里改。
+          if (!next.tags.length) throw invalid('请先创建标签');
+          next.defaultTagId = next.tags[0].id;
+        }
+        next.defaultEnabled = command.enabled;
+      }
+      if (command.tagId !== undefined) {
+        if (typeof command.tagId !== 'string') throw invalid('默认标签须为标签 ID');
+        next.defaultTagId = findTag(next, command.tagId).id;
+      }
+      break;
+    }
     default: throw invalid('未知操作');
   }
   next.revision++;
@@ -110,6 +127,14 @@ export function openStore(path) {
       changed = true;
     }
     for (const tag of current.tags) if (String(tag.color).toUpperCase() === '#8E8E93') { tag.color = '#6E6E73'; changed = true; }
+    const defaultTagId = typeof current.defaultTagId === 'string' && current.tags.some(tag => tag.id === current.defaultTagId)
+      ? current.defaultTagId : null;
+    const defaultEnabled = current.defaultEnabled === true && defaultTagId !== null;
+    if (defaultTagId !== current.defaultTagId || defaultEnabled !== current.defaultEnabled) {
+      current.defaultTagId = defaultTagId;
+      current.defaultEnabled = defaultEnabled;
+      changed = true;
+    }
     if (changed) put.run(JSON.stringify(current));
   }
   return {

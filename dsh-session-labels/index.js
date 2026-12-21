@@ -2,6 +2,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { openStore, invalid } from './lib/store.js';
 import { catalog } from './lib/sessions.js';
+import { autoAssignDefaultTag } from './lib/default-tag.js';
 
 export const name = 'session-labels';
 export const ROUTE = '/youxia-session-labels/api';
@@ -48,11 +49,16 @@ export function handler(ctx, store) {
   };
 }
 export function apply(ctx) {
+  const store = openStore(join(process.env.DSH_HOME || join(homedir(), '.dsh'), 'session-labels', 'labels.sqlite'));
+  ctx.effect(() => () => store.close(), 'dsh-session-labels: store');
+  ctx.on('agent/created', ({ agent, source } = {}) => {
+    try { autoAssignDefaultTag(store, agent?.session, source); }
+    catch (error) { console.error('[dsh-session-labels] 新会话默认标签写入失败', error); }
+  });
   ctx.inject(['webServer', 'connection'], scoped => {
     scoped.effect(() => {
-      const store = openStore(join(process.env.DSH_HOME || join(homedir(), '.dsh'), 'session-labels', 'labels.sqlite'));
       const stop = scoped.webServer.register({ kind: 'exact', path: ROUTE, handler: handler(scoped, store) });
-      return () => { stop(); store.close(); };
+      return () => stop();
     });
   });
 }

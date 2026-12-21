@@ -11,6 +11,7 @@ function harness() {
   const React = {
     createElement: (type, props, ...children) => ({ type, props, children }),
     useSyncExternalStore: (_subscribe, getSnapshot) => getSnapshot(),
+    useEffect() {},
   };
   const contextMenus = {
     active: { getSnapshot: () => active, subscribe: () => () => {} },
@@ -126,4 +127,31 @@ test('new-tag action closes popup, preserves target, and both providers dispose 
   assert.equal(app.direct.observe()[0], app.session.observe()[0]);
   for (const cleanup of app.cleanups) cleanup();
   assert.deepEqual(app.disposed.sort(), [NS, 'session'].sort());
+});
+
+test('settings offers a default-label switch and tag selector', async () => {
+  const app = harness();
+  app.state.defaultTagId = 'red';
+  app.load();
+  const settings = app.slots.find(slot => slot.name === 'settings.section');
+  const nodes = [];
+  const walk = node => {
+    if (!node || typeof node !== 'object') return;
+    nodes.push(node);
+    for (const child of [node.children].flat(Infinity)) walk(child);
+  };
+  walk(settings.component({}));
+  const toggle = nodes.find(node => node.type === 'input' && node.props?.type === 'checkbox');
+  assert.ok(toggle, 'default-label switch is rendered');
+  assert.equal(toggle.props.checked, false);
+  await toggle.props.onChange({ target: { checked: true } });
+  assert.deepEqual(app.requests[0], { op: 'default', enabled: true });
+
+  const select = nodes.find(node => node.type === 'select' && node.props?.['aria-label'] === '新会话默认标签');
+  assert.ok(select, 'default-label selector is rendered');
+  assert.equal(select.props.value, 'red');
+  app.state.defaultEnabled = true;
+  app.load();
+  await select.props.onChange({ target: { value: 'red' } });
+  assert.deepEqual(app.requests[1], { op: 'default', tagId: 'red' });
 });

@@ -1,0 +1,105 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { openStore } from '../lib/store.js';
+import { autoAssignDefaultTag, isNewOrdinarySession } from '../lib/default-tag.js';
+import { apply } from '../index.js';
+
+const session = (id, header = {}) => ({ id, header: { isSeeded: false, ...header } });
+function fixture() {
+  const root = mkdtempSync(join(tmpdir(), 'labels-default-'));
+  const path = join(root, 'labels.sqlite');
+  const store = openStore(path);
+  store.mutate({ op: 'create', name: 'P3', color: '#0969DA' });
+  store.mutate({ op: 'create', name: 'Later', color: '#FF3B30' });
+  store.mutate({ op: 'default', enabled: true });
+  const tagId = name => store.snapshot().tags.find(tag => tag.name === name).id;
+  return { root, path, store, p3: tagId('P3'), later: tagId('Later') };
+}
+const read = path => {
+  const db = new DatabaseSync(path);
+  const state = JSON.parse(db.prepare('SELECT value FROM labels WHERE id=1').get().value);
+  db.close();
+  return state;
+};
+
+test('only brand-new ordinary sessions qualify', () => {
+  assert.equal(isNewOrdinarySession(session('session-a'), 'startup'), true);
+  assert.equal(isNewOrdinarySession(session('session-a'), 'resume'), false);
+  assert.equal(isNewOrdinarySession(session('session-a'), 'clear'), false);
+  assert.equal(isNewOrdinarySession(session('session-a', { isSeeded: true }), 'startup'), false);
+  assert.equal(isNewOrdinarySession(session('session-a', { origin: 'side' }), 'startup'), false);
+  assert.equal(isNewOrdinarySession(session('session-a', { origin: 'rewind' }), 'startup'), false);
+  assert.equal(isNewOrdinarySession(session('session-a', { origin: 'subagent' }), 'startup'), false);
+  assert.equal(isNewOrdinarySession(session('session-a', { parentSession: 'session-old' }), 'startup'), false);
+  assert.equal(isNewOrdinarySession(session('webhook-a'), 'startup'), false);
+  assert.equal(isNewOrdinarySession({ id: 'session-a' }, 'startup'), false);
+});
+test('auto-assigns once, preserves manual tags, and ignores resumes/forks', () => {
+  const { root, path, store, p3, later } = fixture();
+  try {
+    assert.equal(store.snapshot().defaultTagId, p3);
+    assert.equal(autoAssignDefaultTag(store, session('session-new'), 'startup'), true);
+    assert.deepEqual(read(path).assignments['session-new'], [p3]);
+    const revision = read(path).revision;
+    assert.equal(autoAssignDefaultTag(store, session('session-new'), 'startup'), false);
+    assert.equal(read(path).revision, revision);
+    assert.equal(autoAssignDefaultTag(store, session('session-resume'), 'resume'), false);
+    assert.equal(autoAssignDefaultTag(store, session('session-fork', { isSeeded: true }), 'startup'), false);
+    assert.equal(autoAssignDefaultTag(store, session('session-child', { origin: 'subagent' }), 'startup'), false);
+    assert.equal(autoAssignDefaultTag(store, session('session-manual'), 'startup'), true);
+    store.mutate({ op: 'assign', sessionId: 'session-manual', id: later, enabled: true });
+    const manual = read(path).assignments['session-manual'];
+    assert.equal(manual.includes(later), true);
+    assert.equal(manual.includes(p3), true);
+  } finally { store.close(); rmSync(root, { recursive: true, force: true }); }
+});
+test('disabled or removed defaults never write', () => {
+  const { root, path, store, p3 } = fixture();
+  try {
+    store.mutate({ op: 'default', enabled: false });
+    assert.equal(autoAssignDefaultTag(store, session('session-off'), 'startup'), false);
+    store.mutate({ op: 'default', enabled: true });
+    store.mutate({ op: 'remove', id: p3 });
+    assert.equal(autoAssignDefaultTag(store, session('session-removed'), 'startup'), false);
+    assert.deepEqual(read(path).assignments, {});
+  } finally { store.close(); rmSync(root, { recursive: true, force: true }); }
+});
+test('plugin apply listens on agent/created and tags through the store', () => {
+  const previous = process.env.DSH_HOME;
+  const root = mkdtempSync(join(tmpdir(), 'labels-apply-'));
+  process.env.DSH_HOME = root;
+  const cleanup = [];
+  try {
+    const seed = openStore(join(root, 'session-labels', 'labels.sqlite'));
+    seed.mutate({ op: 'create', name: 'P3', color: '#0969DA' });
+    seed.mutate({ op: 'default', enabled: true });
+    const p3 = seed.snapshot().defaultTagId;
+    seed.close();
+    let listener;
+    const ctx = {
+      effect(fn) { cleanup.push(fn()); },
+      on(name, fn) { assert.equal(name, 'agent/created'); listener = fn; },
+      inject(_names, callback) {
+        callback({ webServer: { register: () => () => {} }, effect(fn) { cleanup.push(fn()); } });
+      },
+    };
+    apply(ctx);
+    listener({ agent: { session: session('session-live') }, source: 'startup' });
+    assert.deepEqual(read(join(root, 'session-labels', 'labels.sqlite')).assignments['session-live'], [p3]);
+    listener({ agent: { session: session('session-live') }, source: 'startup' });
+    assert.deepEqual(read(join(root, 'session-labels', 'labels.sqlite')).assignments['session-live'], [p3]);
+    assert.doesNotThrow(() => {
+      listener({ agent: { session: session('session-bad', { origin: 'subagent' }) }, source: 'startup' });
+      listener({});
+    });
+  } finally {
+    for (const fn of cleanup.reverse()) fn();
+    if (previous === undefined) delete process.env.DSH_HOME;
+    else process.env.DSH_HOME = previous;
+    rmSync(root, { recursive: true, force: true });
+  }
+});
