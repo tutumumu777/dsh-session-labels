@@ -222,7 +222,7 @@ window.__ModuleLoader__.load({
               h('option', { value: '', disabled: true }, state.tags.length ? '请选择标签' : '请先创建标签'),
               ...state.tags.map(tag => h('option', { key: tag.id, value: tag.id }, tag.name))),
               h('p', { className: 'yxsl-muted' }, state.defaultEnabled && defaultTag
-                ? '开启后，新建的普通会话会自动关联这个标签；已有会话不会被补打，恢复、分叉和子代理不受影响。'
+                ? '开启后，新建的普通会话会自动关联这个标签；已有对话不会被补打，打开旧对话、分叉和子代理不受影响。界面「新会话」复用旧的空白草稿时会补打。'
                 : '开启后，新建的普通会话会自动关联所选标签（未选择时使用第一个标签）；已有会话不会被补打，恢复、分叉和子代理不受影响。')),
             h('div', { className: 'yxsl-card' }, status.loading ? '读取中…' : !state.tags.length ? h('div', { className: 'yxsl-empty' }, '还没有标签，先创建一个吧。') :
               state.tags.map((tag, index) => {

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { openStore } from '../lib/store.js';
-import { autoAssignDefaultTag, isNewOrdinarySession } from '../lib/default-tag.js';
+import { autoAssignDefaultTag, isBlankBoundary, isNewOrdinarySession } from '../lib/default-tag.js';
 import { apply } from '../index.js';
 
 const session = (id, header = {}) => ({ id, header: { isSeeded: false, ...header } });
@@ -96,6 +96,51 @@ test('plugin apply listens on agent/created and tags through the store', () => {
       listener({ agent: { session: session('session-bad', { origin: 'subagent' }) }, source: 'startup' });
       listener({});
     });
+  } finally {
+    for (const fn of cleanup.reverse()) fn();
+    if (previous === undefined) delete process.env.DSH_HOME;
+    else process.env.DSH_HOME = previous;
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('reused blank drafts (resume) are treated as new conversations', () => {
+  assert.equal(isNewOrdinarySession(session('session-blank'), 'resume', { blank: true }), true);
+  assert.equal(isNewOrdinarySession(session('session-blank'), 'resume'), false);
+  assert.equal(isNewOrdinarySession(session('session-fork', { isSeeded: true }), 'resume', { blank: true }), false);
+  assert.equal(isNewOrdinarySession(session('session-child', { origin: 'subagent' }), 'resume', { blank: true }), false);
+  assert.equal(isBlankBoundary({ openTurnStartSeq: null, lastTurn: 0 }), true);
+  assert.equal(isBlankBoundary({ openTurnStartSeq: 0, lastTurn: 0 }), false);
+  assert.equal(isBlankBoundary({ openTurnStartSeq: null, lastTurn: 1 }), false);
+  assert.equal(isBlankBoundary(undefined), false);
+});
+
+test('plugin tags a reused blank draft but not a resumed conversation', () => {
+  const previous = process.env.DSH_HOME;
+  const root = mkdtempSync(join(tmpdir(), 'labels-blank-'));
+  process.env.DSH_HOME = root;
+  const cleanup = [];
+  try {
+    const seed = openStore(join(root, 'session-labels', 'labels.sqlite'));
+    seed.mutate({ op: 'create', name: 'P3', color: '#0969DA' });
+    seed.mutate({ op: 'default', enabled: true });
+    const p3 = seed.snapshot().defaultTagId;
+    seed.close();
+    let listener;
+    const agents = { turnBoundaryOf: () => ({ openTurnStartSeq: null, lastTurn: 0 }) };
+    const ctx = {
+      effect(fn) { cleanup.push(fn()); },
+      get(name) { return name === 'agents' ? agents : undefined; },
+      on(name, fn) { assert.equal(name, 'agent/created'); listener = fn; },
+      inject(_names, callback) { callback({ webServer: { register: () => () => {} }, effect(fn) { cleanup.push(fn()); } }); },
+    };
+    apply(ctx);
+    listener({ agent: { session: session('session-draft') }, source: 'resume' });
+    const path = join(root, 'session-labels', 'labels.sqlite');
+    assert.deepEqual(read(path).assignments['session-draft'], [p3]);
+    agents.turnBoundaryOf = () => ({ openTurnStartSeq: null, lastTurn: 3 });
+    listener({ agent: { session: session('session-talked') }, source: 'resume' });
+    assert.equal(read(path).assignments['session-talked'], undefined);
   } finally {
     for (const fn of cleanup.reverse()) fn();
     if (previous === undefined) delete process.env.DSH_HOME;

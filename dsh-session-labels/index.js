@@ -2,7 +2,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { openStore, invalid } from './lib/store.js';
 import { catalog } from './lib/sessions.js';
-import { autoAssignDefaultTag } from './lib/default-tag.js';
+import { autoAssignDefaultTag, isBlankBoundary } from './lib/default-tag.js';
 
 export const name = 'session-labels';
 export const ROUTE = '/youxia-session-labels/api';
@@ -52,7 +52,17 @@ export function apply(ctx) {
   const store = openStore(join(process.env.DSH_HOME || join(homedir(), '.dsh'), 'session-labels', 'labels.sqlite'));
   ctx.effect(() => () => store.close(), 'dsh-session-labels: store');
   ctx.on('agent/created', ({ agent, source } = {}) => {
-    try { autoAssignDefaultTag(store, agent?.session, source); }
+    try {
+      // 界面的「新会话」可能复用已存在的空白会话（走 resume，不是 startup）。
+      let blank = false;
+      if (source === 'resume') {
+        try {
+          const agents = ctx.get?.('agents');
+          blank = isBlankBoundary(agents?.turnBoundaryOf?.(agent.session));
+        } catch { /* 读不到投影时只按 startup 处理 */ }
+      }
+      autoAssignDefaultTag(store, agent?.session, source, { blank });
+    }
     catch (error) { console.error('[dsh-session-labels] 新会话默认标签写入失败', error); }
   });
   ctx.inject(['webServer', 'connection'], scoped => {
