@@ -1,7 +1,7 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { openStore, invalid } from './lib/store.js';
-import { catalog } from './lib/sessions.js';
+import { catalog, staleSessionIds } from './lib/sessions.js';
 import { autoAssignDefaultTag, isBlankBoundary } from './lib/default-tag.js';
 
 export const name = 'session-labels';
@@ -31,14 +31,29 @@ async function body(req) {
   catch { throw invalid('JSON 格式错误'); }
 }
 export function handler(ctx, store) {
+  const home = process.env.DSH_HOME || join(homedir(), '.dsh');
   return async (req, res, peer) => {
     let status = 200, payload;
     try {
       authorize(ctx, req, peer);
       if (req.method === 'GET') payload = store.snapshot();
-      else if (req.method === 'POST') payload = store.mutate(await body(req));
+      else if (req.method === 'POST') {
+        const command = await body(req);
+        // 清理范围由 Host 自行核对，不信任浏览器传上来的“哪些会话已删除/已归档”。
+        if (command?.op === 'prune') {
+          if (typeof command.id !== 'string') throw invalid('标签 ID 缺失');
+          const state = store.snapshot();
+          const target = state.tags.find(tag => tag.id === command.id);
+          if (!target) throw invalid('标签已不存在，请刷新后重试', 404);
+          const ids = Object.keys(state.assignments).filter(id => state.assignments[id].includes(command.id));
+          const meta = catalog(home, ids);
+          const stale = new Set(staleSessionIds(home, ids, meta.archived));
+          payload = stale.size ? store.mutate({ op: 'prune', id: command.id, sessionIds: [...stale] }) : state;
+          payload.pruned = stale.size;
+        } else payload = store.mutate(command);
+      }
       else throw invalid('不支持此请求方法', 405);
-      if (payload && !payload.error) payload.sessions = catalog(process.env.DSH_HOME || join(homedir(), '.dsh'), Object.keys(payload.assignments || {}));
+      if (payload && !payload.error) payload.sessions = catalog(home, Object.keys(payload.assignments || {}));
     } catch (error) {
       status = error.status ?? 500;
       payload = { error: status === 500 ? '标签存储读写失败，原数据未被覆盖。请检查磁盘与 Host 日志。' : error.message };

@@ -235,6 +235,7 @@ window.__ModuleLoader__.load({
                   h('div', { className: 'yxsl-tagrow' },
                     h('span', { className: 'yxsl-chip', style: { '--tag': tone(tag.color) } }, h(TagIcon, { color: tone(tag.color), filled: true }), h('span', {}, tag.name)),
                     rows.length ? h('button', { className: 'yxsl-count yxsl-grow', 'aria-expanded': open, onClick: () => updateUI({ expanded: open ? status.expanded.filter(id => id !== tag.id) : [...status.expanded, tag.id] }) }, count) : h('span', { className: 'yxsl-count yxsl-grow' }, count),
+                    h('button', { className: 'yxsl-btn', title: '清理这个标签在已删除和已归档会话上的关联；会话本身不会被删除', 'aria-label': `清理${tag.name}在已删除和已归档会话上的关联`, disabled: !deleted && !archived || status.pending, onClick: () => mutate({ op: 'prune', id: tag.id }) }, '清理关联'),
                     h('button', { className: 'yxsl-btn', onClick: () => openModal({ kind: 'edit', tag }) }, '编辑'),
                     h('button', { className: 'yxsl-btn yxsl-danger', onClick: () => openModal({ kind: 'remove', tag }) }, '删除'),
                     h('span', { className: 'yxsl-order' },
@@ -343,7 +344,10 @@ window.__ModuleLoader__.load({
         ctx.effect(() => ctx.contextMenus.register({
           id: NS, target: 'session', order: 10000, observe: () => [data, ui],
           resolve: ({ sessionId }) => [{ id: 'tags', label: '标签', icon: { key: NS }, separatorBefore: true,
-            afterContent: true, children: tagActions(sessionId) }]
+            afterContent: true, children: tagActions(sessionId) },
+          ...(idsFor(data.getSnapshot(), sessionId).length ? [{ id: 'clear', label: '清除此会话标签', afterContent: true,
+            disabled: ui.getSnapshot().pending,
+            run: async () => { await mutate({ op: 'clear', sessionId }); } }] : [])]
         }));
         // A plugin-owned target lets the shared native popup show tags directly,
         // without resolving unrelated session actions or nesting a submenu.

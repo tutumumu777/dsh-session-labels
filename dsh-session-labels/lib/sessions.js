@@ -1,7 +1,8 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const ID = /^session-[0-9a-f-]{36}$/i;
+// 会话 ID 会用于拼接本机缓存路径，只接受不含路径分隔符的标识符。
+const ID = /^[A-Za-z0-9_-]+$/;
 
 export function catalog(home, ids) {
   const wanted = new Set(ids.filter(id => ID.test(id)));
@@ -39,6 +40,26 @@ export function catalog(home, ids) {
       exists: found.has(id),
     })),
   };
+}
+
+/** 已删除或已归档的会话；与设置页显示的分类使用同一份依据。 */
+export function staleSessionIds(home, ids, archivedIds) {
+  const archived = new Set(archivedIds);
+  const existing = new Set();
+  let groups = [];
+  try { groups = readdirSync(join(home, 'sessions'), { withFileTypes: true }).filter(entry => entry.isDirectory()); }
+  catch { groups = []; }
+  for (const group of groups) {
+    let names = [];
+    try { names = readdirSync(join(home, 'sessions', group.name), { withFileTypes: true }); }
+    catch { continue; }
+    for (const entry of names) {
+      if (!entry.isDirectory()) continue;
+      const record = join(home, 'sessions', group.name, entry.name);
+      if (existsSync(join(record, 'session.v4.jsonl.zstd')) || existsSync(join(record, 'session.jsonl'))) existing.add(entry.name);
+    }
+  }
+  return [...new Set(ids)].filter(id => archived.has(id) || !existing.has(id));
 }
 
 function readArchived(home) {

@@ -129,6 +129,22 @@ test('new-tag action closes popup, preserves target, and both providers dispose 
   assert.deepEqual(app.disposed.sort(), [NS, 'session'].sort());
 });
 
+test('session menu adds a top-level clear action only when the session is tagged', async () => {
+  const app = harness();
+  app.load();
+  assert.equal(app.session.resolve(app.target).some(action => action.id === 'clear'), false);
+  app.state.assignments['session-target'] = ['red'];
+  app.load();
+  const actions = app.session.resolve(app.target);
+  assert.equal(actions[0].id, 'tags');
+  const clear = actions.find(action => action.id === 'clear');
+  assert.equal(clear.afterContent, true);
+  assert.equal(clear.label, '清除此会话标签');
+  await clear.run();
+  assert.deepEqual(app.requests.at(-1), { op: 'clear', sessionId: 'session-target' });
+  assert.equal(app.session.resolve(app.target).some(action => action.id === 'clear'), false);
+});
+
 test('settings offers a default-label switch and tag selector', async () => {
   const app = harness();
   app.state.defaultTagId = 'red';
@@ -154,4 +170,33 @@ test('settings offers a default-label switch and tag selector', async () => {
   app.load();
   await select.props.onChange({ target: { value: 'red' } });
   assert.deepEqual(app.requests[1], { op: 'default', tagId: 'red' });
+});
+
+test('settings offers a per-tag cleanup for deleted and archived associations', async () => {
+  const app = harness();
+  app.load();
+  const settings = app.slots.find(slot => slot.name === 'settings.section');
+  const nodes = [];
+  const walk = node => {
+    if (!node || typeof node !== 'object') return;
+    nodes.push(node);
+    for (const child of [node.children].flat(Infinity)) walk(child);
+  };
+  walk(settings.component({}));
+  const clean = nodes.find(node => node.type === 'button' && node.props?.['aria-label'] === '清理论文在已删除和已归档会话上的关联');
+  assert.ok(clean, 'per-tag cleanup is rendered');
+  assert.equal(clean.props.disabled, true);
+  app.state.assignments['session-gone'] = ['red'];
+  app.load();
+  const fresh = [];
+  const collect = node => {
+    if (!node || typeof node !== 'object') return;
+    fresh.push(node);
+    for (const child of [node.children].flat(Infinity)) collect(child);
+  };
+  collect(settings.component({}));
+  const enabled = fresh.find(node => node.type === 'button' && node.props?.['aria-label'] === '清理论文在已删除和已归档会话上的关联');
+  assert.equal(enabled.props.disabled, false);
+  await enabled.props.onClick();
+  assert.deepEqual(app.requests.at(-1), { op: 'prune', id: 'red' });
 });

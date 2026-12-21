@@ -72,6 +72,18 @@ export function reduce(state, command, idFactory = randomUUID) {
       break;
     }
     case 'clear': delete next.assignments[sessionId(command.sessionId)]; break;
+    case 'prune': {
+      findTag(next, command.id);
+      if (!Array.isArray(command.sessionIds)) throw invalid('会话列表须为数组');
+      for (const value of new Set(command.sessionIds)) {
+        const id = sessionId(value);
+        if (!own(next.assignments, id)) continue;
+        const kept = next.assignments[id].filter(tag => tag !== command.id);
+        if (kept.length) next.assignments[id] = kept;
+        else delete next.assignments[id];
+      }
+      break;
+    }
     case 'move': {
       const index = next.tags.findIndex(tag => tag.id === command.id);
       if (index < 0) throw invalid('标签已不存在，请刷新后重试', 404);

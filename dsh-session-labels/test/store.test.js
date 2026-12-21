@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { handler } from '../index.js';
-import { catalog } from '../lib/sessions.js';
+import { catalog, staleSessionIds } from '../lib/sessions.js';
 import { Readable } from 'node:stream';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
@@ -34,6 +34,20 @@ test('multi-tag membership is idempotent and clear never deletes sessions', () =
   state = reduce(state, { ...command, enabled: false });
   assert.deepEqual(state.assignments.s1, ['B']);
   assert.deepEqual(reduce(state, { op: 'clear', sessionId: 's1' }).assignments, {});
+});
+test('prune removes only the named tag from the given sessions', () => {
+  let state = create(create(emptyState(), 'A'), 'B');
+  state = reduce(state, { op: 'assign', sessionId: 's1', id: 'A', enabled: true });
+  state = reduce(state, { op: 'assign', sessionId: 's1', id: 'B', enabled: true });
+  state = reduce(state, { op: 'assign', sessionId: 's2', id: 'A', enabled: true });
+  state = reduce(state, { op: 'assign', sessionId: 's3', id: 'B', enabled: true });
+  const next = reduce(state, { op: 'prune', id: 'A', sessionIds: ['s1', 's2', 's2'] });
+  assert.equal(next.assignments.s2, undefined);
+  assert.deepEqual(next.assignments.s1, ['B']);
+  assert.deepEqual(next.assignments.s3, ['B']);
+  assert.equal(next.assignments.s3.length, 1);
+  assert.throws(() => reduce(state, { op: 'prune', id: 'missing', sessionIds: [] }), /标签已不存在/);
+  assert.throws(() => reduce(state, { op: 'prune', id: 'A', sessionIds: 's1' }), /数组/);
 });
 test('rename preserves stable identity; deletion removes dangling assignments', () => {
   let state = create(emptyState(), 'A', '#ffffff', { sessionId: 's1' });
@@ -131,6 +145,24 @@ test('catalog keeps a deleted session title and only marks a missing record dele
     assert.equal(value.items.length, 2);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
+test('stale session ids are the archived or missing records only', () => {
+  const root = mkdtempSync(join(tmpdir(), 'labels-'));
+  try {
+    const alive = 'session-5a7f3746-4a11-4aed-a9f5-f89c16993ac5';
+    const archive = 'session-70cf0419-1a57-419a-b285-647c51852ae9';
+    const gone = 'session-00000000-0000-4000-8000-000000000000';
+    const im = 'im-a55dd3a92158310834dbb7caf5bb4da5';
+    mkdirSync(join(root, 'sessions', 'cwd', alive), { recursive: true });
+    writeFileSync(join(root, 'sessions', 'cwd', alive, 'session.v4.jsonl.zstd'), '');
+    mkdirSync(join(root, 'sessions', 'cwd', archive), { recursive: true });
+    writeFileSync(join(root, 'sessions', 'cwd', archive, 'session.v4.jsonl.zstd'), '');
+    mkdirSync(join(root, 'sessions', 'cwd', im), { recursive: true });
+    writeFileSync(join(root, 'sessions', 'cwd', im, 'session.jsonl'), '');
+    const stale = staleSessionIds(root, [alive, archive, gone, im], [archive, im]);
+    assert.deepEqual(Array.from(stale), [archive, gone, im]);
+    assert.deepEqual(Array.from(staleSessionIds(root, [alive], [])), []);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
 test('API fails closed and requires JSON for writes', async () => {
   const store = { snapshot: () => emptyState(), mutate: () => { throw new Error('must not write'); } };
   assert.equal((await request({ get: () => null }, store)).status, 503);
@@ -141,6 +173,37 @@ test('API fails closed and requires JSON for writes', async () => {
   assert.equal((await request(owner, store, 'POST', '{')).status, 400);
   assert.equal((await request(owner, store, 'POST', 'x'.repeat(16385))).status, 413);
   assert.equal((await request(owner, store, 'DELETE')).status, 405);
+});
+test('prune API derives stale sessions on the host and ignores client lists', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'labels-'));
+  const previous = process.env.DSH_HOME;
+  process.env.DSH_HOME = root;
+  try {
+    const live = 'session-11111111-1111-4111-8111-111111111111';
+    const archive = 'session-22222222-2222-4222-8222-222222222222';
+    const gone = 'session-33333333-3333-4333-8333-333333333333';
+    for (const id of [live, archive]) {
+      mkdirSync(join(root, 'sessions', 'cwd', id), { recursive: true });
+      writeFileSync(join(root, 'sessions', 'cwd', id, 'session.v4.jsonl.zstd'), '');
+    }
+    mkdirSync(join(root, 'storages'), { recursive: true });
+    writeFileSync(join(root, 'storages', 'workspace.json'), JSON.stringify({ global: { archivedSessionIds: [archive] } }));
+    const store = openStore(join(root, 'labels.sqlite'));
+    try {
+      const tag = store.mutate({ op: 'create', name: 'A', color: '#FF3B30' }).tags[0].id;
+      for (const id of [live, archive, gone]) store.mutate({ op: 'assign', sessionId: id, id: tag, enabled: true });
+      const value = await request(owner, store, 'POST', JSON.stringify({ op: 'prune', id: tag, sessionIds: [live] }));
+      assert.equal(value.status, 200);
+      assert.equal(value.value.pruned, 2);
+      assert.deepEqual(Object.keys(value.value.assignments), [live]);
+      assert.deepEqual(Object.keys(store.snapshot().assignments), [live]);
+      assert.equal((await request(owner, store, 'POST', JSON.stringify({ op: 'prune', id: 'missing' }))).status, 404);
+    } finally { store.close(); }
+  } finally {
+    if (previous === undefined) delete process.env.DSH_HOME;
+    else process.env.DSH_HOME = previous;
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 function client() {
   let plugin;
