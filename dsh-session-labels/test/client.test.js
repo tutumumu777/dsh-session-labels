@@ -12,6 +12,7 @@ function harness() {
     createElement: (type, props, ...children) => ({ type, props, children }),
     useSyncExternalStore: (_subscribe, getSnapshot) => getSnapshot(),
     useEffect() {},
+    useId: () => ':r0:',
   };
   const contextMenus = {
     active: { getSnapshot: () => active, subscribe: () => () => {} },
@@ -140,9 +141,33 @@ test('session menu adds a top-level clear action only when the session is tagged
   const clear = actions.find(action => action.id === 'clear');
   assert.equal(clear.afterContent, true);
   assert.equal(clear.label, '清除此会话标签');
+  assert.deepEqual(JSON.parse(JSON.stringify(clear.icon)), { key: `${NS}.clear` });
   await clear.run();
   assert.deepEqual(app.requests.at(-1), { op: 'clear', sessionId: 'session-target' });
   assert.equal(app.session.resolve(app.target).some(action => action.id === 'clear'), false);
+});
+
+test('clear actions share a registered horizontal strike-through tag icon', () => {
+  const app = harness();
+  app.state.assignments['session-target'] = ['red'];
+  app.load();
+  const direct = app.direct.resolve(app.target).find(action => action.id === 'clear');
+  const topLevel = app.session.resolve(app.target).find(action => action.id === 'clear');
+  assert.deepEqual(JSON.parse(JSON.stringify(direct.icon)), JSON.parse(JSON.stringify(topLevel.icon)));
+  const icon = app.slots.find(slot => slot.name === 'contextMenu.icon' && slot.key === `${NS}.clear`);
+  assert.ok(icon, 'strike-through tag icon is registered under the action key');
+  const tree = icon.component({ size: 16, color: 'currentColor' });
+  assert.equal(tree.type, 'svg');
+  assert.equal(tree.props.viewBox, '0 0 24 24');
+  assert.equal(tree.props['aria-hidden'], true);
+  // Mask leaves a gap around the horizontal strike; the visible stroke repeats it.
+  const [defs, body, stroke] = tree.children;
+  const mask = defs.children[0];
+  assert.match(mask.props.id, /^yxsl-off-/);
+  assert.equal(mask.props.maskUnits, 'userSpaceOnUse');
+  assert.equal(body.props.mask, `url(#${mask.props.id})`);
+  assert.equal(stroke.props.d, 'M1.5 12H22.5');
+  assert.equal(mask.children[1].props.d, 'M1.5 12H22.5');
 });
 
 test('settings offers a default-label switch and tag selector', async () => {

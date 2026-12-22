@@ -50,6 +50,19 @@ window.__ModuleLoader__.load({
       h('path', { d: 'M3 3h8l10 10-8 8L3 11Z' }),
       h('circle', { cx: 7.5, cy: 7.5, r: 1.2, fill: filled ? 'var(--dsw-specific-menu,#fff)' : color, stroke: 'none' }));
     }
+    // 与 TagIcon 同一形状，叠一条横删除线；交叉处用遮罩留出缺口，任何底色下都看得清。
+    function TagOffIcon({ size = 16, color = 'currentColor' }) {
+      const maskId = `yxsl-off-${React.useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
+      return h('svg', { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: color,
+        strokeWidth: 1.7, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
+      h('defs', {}, h('mask', { id: maskId, maskUnits: 'userSpaceOnUse', x: 0, y: 0, width: 24, height: 24 },
+        h('rect', { width: 24, height: 24, fill: '#fff' }),
+        h('path', { d: 'M1.5 12H22.5', fill: 'none', stroke: '#000', strokeWidth: 5, strokeLinecap: 'round' }))),
+      h('g', { mask: `url(#${maskId})` },
+        h('path', { d: 'M3 3h8l10 10-8 8L3 11Z' }),
+        h('circle', { cx: 7.5, cy: 7.5, r: 1.2, fill: color, stroke: 'none' })),
+      h('path', { d: 'M1.5 12H22.5' }));
+    }
     function source(initial) {
       let value = initial;
       const listeners = new Set();
@@ -286,7 +299,7 @@ window.__ModuleLoader__.load({
               run: async () => { await mutate({ op: 'assign', sessionId, id: tag.id, enabled: !tags.includes(tag.id) }); } })),
             { id: 'create', label: '＋ 新建标签…', separatorBefore: !!state.tags.length, disabled: status.loading || status.pending,
               run: () => openModal({ kind: 'create', sessionId }) },
-            ...(tags.length ? [{ id: 'clear', label: '清除此会话标签', disabled: status.pending,
+            ...(tags.length ? [{ id: 'clear', label: '清除此会话标签', icon: { key: `${NS}.clear` }, disabled: status.pending,
               run: async () => { await mutate({ op: 'clear', sessionId }); } }] : [])
           ];
         }
@@ -346,7 +359,7 @@ window.__ModuleLoader__.load({
           resolve: ({ sessionId }) => [{ id: 'tags', label: '标签', icon: { key: NS }, separatorBefore: true,
             afterContent: true, children: tagActions(sessionId) },
           ...(idsFor(data.getSnapshot(), sessionId).length ? [{ id: 'clear', label: '清除此会话标签', afterContent: true,
-            disabled: ui.getSnapshot().pending,
+            icon: { key: `${NS}.clear` }, disabled: ui.getSnapshot().pending,
             run: async () => { await mutate({ op: 'clear', sessionId }); } }] : [])]
         }));
         // A plugin-owned target lets the shared native popup show tags directly,
@@ -356,6 +369,7 @@ window.__ModuleLoader__.load({
           resolve: ({ sessionId }) => tagActions(sessionId)
         }));
         put('contextMenu.icon', TagIcon, { key: NS });
+        put('contextMenu.icon', TagOffIcon, { key: `${NS}.clear` });
         put('contextMenu.icon', ({ icon }) => h(TagIcon, { filled: true, color: /^#[\dA-F]{6}$/i.test(icon.src || '') ? icon.src : 'currentColor' }), { key: `${NS}.color` });
 
         // Narrow compatibility seam: decorate the existing workspace component and its
