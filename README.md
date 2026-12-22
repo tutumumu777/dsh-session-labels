@@ -1,149 +1,89 @@
-# youxia-dsh-plugins
+# dsh-session-labels
 
-[![检查](https://github.com/fujingzhai/youxia-dsh-plugins/actions/workflows/check.yml/badge.svg)](https://github.com/fujingzhai/youxia-dsh-plugins/actions/workflows/check.yml)
+Finder 风格的 DSH 会话标签。名称、颜色和会话关联由 Host 保存，不改会话日志；零 npm 依赖，无外部服务。
 
-自用并持续维护的 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）插件合集。各插件独立安装、独立更新。
+## 功能
 
-| 插件 | 当前版本 | 作用 |
-|---|---|---|
-| [dsh-pi-mode](dsh-pi-mode) | 2.0.0 | Pi 模式与 Pi-IM 内置 Tool Search 和 Code Mode。核心工具常驻，扩展工具可由模型自主加载，也可限定为用户明确要求时使用 |
-| [dsh-session-history](dsh-session-history) | 0.6.3 | 各 agent（Claude Code、Codex 等）的对话历史：原始记录归档、原文日志与工具记录离线检索，以一个共用技能提供给所有 agent |
-| [dsh-session-fee](dsh-session-fee) | 1.0.4 | 按原厂 API 价格估算会话及子代理费用，在详情页编辑模型价格与排序 |
-| [dsh-default-reasoning](dsh-default-reasoning) | 0.1.4 | 在「设置 → 模型」统一选择默认推理档位，并按各模型的可用档位映射 |
-| [dsh-session-labels](dsh-session-labels) | 0.2.1 | Finder 风格会话标签：悬浮按钮与右键打标、标题着色或标签符号、视图筛选、新会话默认标签 |
-| [dsh-settings-customizer](dsh-settings-customizer) | 1.0.2 | 界面定制：编排设置菜单、左侧栏和会话标签，保存名称、图标、显隐与固定偏好 |
-| [dsh-speed-pair](dsh-speed-pair) | 0.1.1 | 输出速度改双口径 `X(Y) tok/s`：括号外是首字后的解码速度，括号内是含首字延迟的整段速度 |
-| [dsh-zh-slash](dsh-zh-slash) | 0.1.2 | 用「、」唤出原生 `/` 命令菜单 |
-| [dsh-quick-chat](dsh-quick-chat) | 0.1.7 | DSH 主面板里的 DeepSeek 官方网页：复用原生浏览器，登录跨重启恢复 |
-| [dsh-agents-cli](dsh-agents-cli) | 0.1.9 | 在主面板使用本机 CLI Agents：持久终端、后台工作／完成提醒、可编辑入口 |
-| [dsh-subscription-qoder](dsh-subscription-qoder) | 0.6.10 | Qoder：在 DSH 中使用 Qoder 订阅，支持带图续聊 |
+- **悬浮会话 → 标签按钮**：位于原生「归档」「固定」之后，与它们一同随会话行悬浮显示；24px 点击区域、14px 图标与原生按钮对齐。点击直接展开原生标签菜单，不切换会话。支持彩色标签多选、「＋ 新建标签」并立即关联当前会话、清除本会话标签；触屏与原生快捷按钮一样隐藏，可走菜单入口。
+- **右键会话／「…」→ 标签**：保留原入口，位于全部原生操作之后（不改变原生操作顺序），与悬浮按钮共用同一套标签动作。已打标的会话还会多一个顶层「清除此会话标签」，带自绘的标签加横删除线图标，与「标签」图标同一形状。
+- **列表显示**：在「字体色彩」和「标签符号」中二选一，默认字体色彩。字体色彩只用第一个标签给标题上色，其余标签显示为标签符号；不覆盖本体的选中背景。悬停可看完整标签名称。
+- **视图选项 → 按标签筛选**：全部、未打标签、多选「任意一个／同时包含」。在分组与分页前筛选，与工作区、搜索、归档条件同时生效，不只是隐藏可见行。字号和选中样式对齐本体视图菜单。
+- **设置 → 会话标签**：新建、改名、改色、删除、上下排序，以及在「字体色彩／标签符号」之间切换。还可开启「新会话默认标签」：选一个标签后，新建的普通会话会自动关联它。每个标签行有「清理关联」，只清掉该标签在已删除和已归档会话上的关联，不动活动会话、其他标签和会话本身。展开后可点击未删除会话并跳转。预设为 10 个按色相排列、可直接用于文字的颜色。独立描边标签图标，默认 `order: 10000`；用户的导航排序插件可覆盖它。设置页字号对齐本体设置表单（正文 13px、说明 12px），不再自绘页面大标题。
+- 标签跨同一 Host 的工作区共享；筛选仅保存在当前浏览器窗口的 sessionStorage，不影响别的窗口。标签修改最长约 5 秒同步，返回窗口时立即刷新。
 
-兼容要求与使用说明见各插件目录；当前 Pi 模式要求 DSH 0.3.0-rc.2 或更新版本。
+## 安装
 
-## 安装（推荐 npm，保留原生更新入口）
+最低 DSH **0.2.2-rc.1**，Node **24.9+**（使用内置 `node:sqlite`）。桌面 GUI 与 Web profile；无新增 npm 依赖。
 
-打开 **插件 → 添加插件**，按需填一个包名，不要填整个仓库首页：
+> **npm 上的 `dsh-session-labels` 仍是上游原版（0.1.6），不包含本仓库的改动。** 本仓库的 0.2.x 目前只通过下面的 Git 地址或本地链接安装，尚未发布 npm。
+
+### 检查更新
+
+本仓库尚未发布 npm，DSH 自带的「检查更新」只跟踪 npm 上同名包（目前是上游 0.1.6），不会发现这里的 0.2.x 修改。Git、压缩包和 `link:` 安装不显示原生 npm 更新入口。标签数据库留在 DSH 数据目录，不在包内；升级前可备份它，勿删除数据目录。
+
+Git 安装（`#main` 跟随 main；重构后的版本尚未打新标签，固定版本待后续发布时提供）：
 
 ```text
-dsh-pi-mode
-dsh-session-history
-dsh-session-fee
-dsh-default-reasoning
-dsh-session-labels
-dsh-settings-customizer
-dsh-speed-pair
-dsh-zh-slash
-dsh-quick-chat
-dsh-agents-cli
-dsh-subscription-qoder
+git+https://github.com/tutumumu777/dsh-session-labels.git#main
 ```
 
-**优先用包名从 npm 安装。** DSH 0.2.2-rc.1 已提供第三方 npm 插件的版本检查与确认更新；固定 Git 标签、压缩包和本地链接安装不显示这套更新入口。国内镜像可在安装源中选择，同步可能晚几分钟。
-
-不要安装 npm 上的 `dsh-session-cost`，那是别人的包。本插件的目录、Git 地址和 npm 包名都是 `dsh-session-fee`。
-
-命令行（各条独立、按需执行；Web 版将 `desktop` 换成 `web`）：
+开发或本地定制时直接链接仓库根目录（无原生版本检查）：
 
 ```sh
-dsh plugin --profile desktop add dsh-pi-mode
-dsh plugin --profile desktop add dsh-session-history
-dsh plugin --profile desktop add dsh-session-fee
-dsh plugin --profile desktop add dsh-default-reasoning
-dsh plugin --profile desktop add dsh-session-labels
-dsh plugin --profile desktop add dsh-settings-customizer
-dsh plugin --profile desktop add dsh-speed-pair
-dsh plugin --profile desktop add dsh-zh-slash
-dsh plugin --profile desktop add dsh-quick-chat
-dsh plugin --profile desktop add dsh-agents-cli
-dsh plugin --profile desktop add dsh-subscription-qoder
+dsh plugin --profile desktop add "link:$PWD"
+# Web 版把 desktop 改为 web
 ```
 
-若终端找不到 `dsh`，macOS 官方桌面版可用带引号的完整路径 `"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"` 替代命令名；其他平台使用自己的命令位置。
+重启 DSH；Web 页面硬刷新。卸载 `dsh-session-labels` 后重启，不删除标签数据库。
 
-安装后按界面提示启用，必要时重启 DSH。Pi 模式需重启并新建会话；其他插件的用法见各自说明。
+## 数据与安全
 
-- **会话历史**会自动做首次整理（同时把各 agent 的原始会话归档一份），也可在插件详情点「立即整理」；装着它的 DSH（或新版 LobsterAI）直接可用，其他 agent 在「技能接入」里建软链后，通常需新开对话才能看到技能。数据在 `~/.session-history`，与插件分开，卸载不丢。
-- **DeepSeek 网页**在左侧增加「DeepSeek」，首次需登录。
-- **CLI Agents** 增加「Agents」面板；首次进入会启动首个可用入口，其余入口点到才启动。
-- **全局默认推理档位**在「设置 → 模型」底部选择；默认跟随模型，不覆盖会话中已选档位。
-- **Qoder** 在「设置 → 模型」登录；从上游 `dsh-provider-qoder` 迁移时先禁用旧包。需要 DSH 0.2.3-alpha.3 或更新版本。
+- 数据：`$DSH_HOME/session-labels/labels.sqlite`；未设置 `DSH_HOME` 时为 `~/.dsh/session-labels/labels.sqlite`。可在关闭所有 DSH 实例后备份该文件。
+- SQLite 事务串行处理多个 Host 进程，避免 JSON 文件读改写互相覆盖；写入失败回滚。稳定标签 ID 保证改名不丢关联，过期编辑检测冲突。
+- 每个 HTTP 请求走 DSH `connection.admit`，仅接受 owner；写入仅接受 JSON，限制请求体，校验名称、颜色、会话 ID。不允许未认证访问，不开 CORS。
+- 删除标签仅移除标签及其关联，不删除会话。设置中的关联数包含已归档和已删除会话；展开后可看标题、更新时间、工作区，并单独取消关联。已删除指会话目录已不存在；标题仍尽量从本机缓存读取。
+- 新会话默认标签默认关闭，需在「设置 → 会话标签」手动开启并选择标签（开启时若尚未选择，会先选中第一个标签）。开启后只给新建的普通会话关联该标签：已有会话不回填，打开旧对话、分叉（含侧聊与回溯）、子代理和带其他前缀的自动化会话都不处理。界面的「新会话」有时会复用工作区里的旧空白草稿，这类没开过对话的空白会话也会被当作新会话打标。标签被删除时自动关闭。手动打标照常可用，可给同一会话再叠加其他标签。历史记录与默认标签配置都保存在同一个 SQLite 库。不发送遥测、不执行子进程、不自动安装其他插件。
 
-### 作为插件市场索引源（DSH 0.2.3 起）
+## 兼容边界
 
-在 **插件 → 发现 → 索引源** 添加下面的地址，即可在「发现」里浏览、安装合集中的插件：
+悬浮按钮（`sidebar.workspaces.session.row.action`，`order: 300`）、右键、设置、图标、行尾标签符号、悬停、浮层均使用 DSH 正式接口。标签按钮使用插件自己的菜单 target，直接展示标签，菜单定位、键盘走位、焦点归还与关闭由本体负责。以下两处是 **0.2.2-rc.1 兼容适配**，不是上游稳定 API：
 
-```text
-https://cdn.jsdelivr.net/gh/fujingzhai/youxia-dsh-plugins@main/index.json
-```
+1. 用已有 Slot 台账包裹 `sidebar.workspaces` 组件，为其传入只读的筛选后 `useSessions` 快照，不改 Host 的 sessions 服务、不复制本体组件。筛选开启期间阻止本体把子集保存成完整手动排序；要拖动调整会话顺序，请先恢复「全部标签」。远程正文搜索结果也取标签交集，但仍受本体结果数量上限限制。卸载恢复原组件。
+2. 本体尚无视图选项扩展 slot，也没有搜索按钮旁的按钮位。通过原生菜单的三个归档选项语义定位，Portal 追加标签筛选；支持简体中文／英文。其他语言暂无此菜单项。整行上色依赖 `data-row-key="session:…"`，不依赖哈希 CSS 类名。
 
-也可以直接添加 Git 仓库 `git+https://github.com/fujingzhai/youxia-dsh-plugins.git`，内容相同；DSH 对 GitHub 仓库来源只显示仓库名，不显示合集名，且要求本机能用 Git 访问 GitHub。
+适配失败时禁用筛选而不是误隐藏会话，右键打标与设置管理仍可使用。未知上游版本需重新验证；主题可能覆盖标题颜色，此时使用标签符号。与同样替换工作区 Slot 的插件组合需要单独验证。
 
-两种地址读取的都是仓库根目录的 `index.json`。插件同样从 npm 安装，使用你在 DSH 中配置的安装源（含国内镜像），之后照常在插件页检查更新。
-
-## 检查更新与原地升级
-
-适用于 **DSH 0.2.2-rc.1 的第三方 npm 安装**；更早或更晚版本的界面可能不同：
-
-1. 打开 **插件**，点击 **刷新**，检查已安装、可更新的插件；发现新版时卡片标记 **可更新**。
-2. 进入对应插件详情，**版本 → 重新检查** 可单独检查。打开详情也会检查一次；发现兼容新版后，页头出现 **更新到 <版本>**。
-3. 点击更新，核对目标版本与安装源并确认。**不需要手动卸载重装**；Host 负责替换包、保留启用选择，安装失败时保留或尝试恢复旧版本。恢复也可能失败，须查看结果，不能把它当作无条件回滚保证。
-4. 按结果决定是否重启；Pi 模式等启动时加载的预设仍需重启，新建会话验证。Agents 更新可能结束正在运行的终端，请先完成任务。
-
-这是**打开详情或刷新列表时检查**，不是全局即时推送，不自动下载或升级。新版要求更高的 DSH 时会说明原因；网络失败或镜像尚未同步时可重新检查／换源，不会把“检查失败”当成“已是最新”。
-
-个人配置、标签数据库与登录快照应留在 profile 或 DSH 数据目录中，不要改发布包内的文件；更新会替换包文件。更新前备份重要数据，勿删除这些目录。插件自己的 README 列出具体存储位置。
-
-已用 Git 标签、压缩包或 `link:` 安装的，不会因此自动转成 npm。需要保留源码定制时继续按原方式维护；要迁移先备份配置与数据，再单独评估来源切换，**不要为了找更新按钮先卸载插件**。
-
-## 其他安装方式（不提供原生 npm 版本检查）
-
-### 固定 Git 标签
-
-只在有意固定版本时使用，地址必须包含标签和子目录；各地址独立：
-
-```text
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-pi-mode@2.0.0&path:/dsh-pi-mode
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-session-history@0.6.3&path:/dsh-session-history
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-session-fee@1.0.4&path:/dsh-session-fee
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-default-reasoning@0.1.4&path:/dsh-default-reasoning
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-session-labels@0.2.1&path:/dsh-session-labels
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-settings-customizer@1.0.2&path:/dsh-settings-customizer
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-speed-pair@0.1.1&path:/dsh-speed-pair
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-zh-slash@0.1.2&path:/dsh-zh-slash
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-quick-chat@0.1.7&path:/dsh-quick-chat
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-agents-cli@0.1.9&path:/dsh-agents-cli
-git+https://github.com/fujingzhai/youxia-dsh-plugins.git#dsh-subscription-qoder@0.6.10&path:/dsh-subscription-qoder
-```
-
-固定标签不会跟随 `main`；新版见 [Releases](https://github.com/fujingzhai/youxia-dsh-plugins/releases)。将标签换成 `#main` 只是滚动开发来源，不保证 DSH 自动刷新分支。
-
-### 本地链接（开发／定制）
+## 测试
 
 ```sh
-git clone https://github.com/fujingzhai/youxia-dsh-plugins.git
-cd youxia-dsh-plugins
-dsh plugin --profile desktop add "link:$PWD/dsh-pi-mode"
-# 换成需要的插件子目录；不要安装合集根目录。
+node --test test/*.test.js
 ```
 
-链接依赖本地目录，请勿移走或删除。更新前保存自己的改动，再 `git pull --ff-only`；有冲突先合并，不强制重置。
+33 项回归测试覆盖悬浮按钮顺序、会话目标捕获、点击事件隔离、两个入口的动作与状态共享、卸载释放，以及校验、原子创建并打标、重命名、删除关联、幂等写入、失败回滚、访问鉴权、多标签筛选、手动排序写入保护和远程搜索交集，还有新会话默认标签的开关与选择、只对新建普通会话生效、复用旧空白草稿也打标而恢复旧对话不打、重复触发不重复打标、关闭或标签删除后不写入、旧库字段补齐与失效选择清理、按标签清理已删除和已归档会话关联（范围由 Host 核对）、右键顶层清除标签及其删除线标签图标。
 
-Pi 的工具屏蔽名单、Session 费用和设置导航的个人规则均保存在各自的 profile 配置中。参数和使用方法见各插件 README。
+2026-11-06，在 macOS、DSH **0.2.2-rc.1**、独立 `DSH_HOME`＋Web profile 中完成 GUI 主流程实测：
 
-## 卸载
+- 原生右键菜单最后一项为「标签」，创建并打标、单会话多标签成功。
+- 字体色彩、标签符号两种模式均生效；原生绿色未读点保留。
+- 原生视图选项内的任意／全部多选、未打标签、恢复全部，以及单列表、归档条件交集成功。
+- 设置位于原生项目后，有独立图标；创建、改名、改色、删除关联成功。
+- 页面重载后标签与当前窗口筛选保留；未认证请求实际返回 HTTP 403。
+- 标题搜索与标签筛选已实测；该隔离 profile 的本体正文索引为 `openAt: never`，正文搜索仅完成交集单元测试，**未宣称端到端通过**。
 
-在插件详情卸载对应插件，或执行 `dsh plugin --profile desktop remove <插件名>`。卸载不同于更新，不要用卸载作为日常升级步骤。按界面提示刷新／重启；插件各自独立。
+2026-11-07，同版本隔离 Web profile 新增按钮实测通过：默认隐藏／悬浮显示、位于「固定」后、24px 区域与原生同色；直接新建并打标、多标签、取消与清除、右键状态互通、不切换会话；键盘 Enter／方向键／Escape 与焦点归还、点击外部关闭；已固定／已归档行、单列表与刷新持久化。浏览器触屏模拟确认快捷按钮隐藏且「…」保留，非真机触屏测试。
 
-## 维护与反馈
+实测截图：[悬浮按钮与标签菜单](docs/hover-action.png) · [右键菜单](docs/context-menu.png) · [原生视图选项](docs/view-options.png)。
 
-- [变更记录](CHANGELOG.md) · [维护约定](CONTRIBUTING.md) · [问题反馈](https://github.com/fujingzhai/youxia-dsh-plugins/issues)
-- 各插件独立版本、独立标签：`<插件名>@<版本>`。不会为新增插件或只改说明强制升级其他插件。
-- 检查前按[维护约定](CONTRIBUTING.md#修改与验证)安装依赖，再在根目录执行 `npm run check`：校验已纳入 Git 的插件清单、原生更新条件、安装与更新说明、语法、测试及打包内容。CI 在 Linux、macOS、Windows 运行 Node 24；不等于三个平台均做过完整 GUI 实测。
-- 2026-11-09 在 macOS、DSH 0.2.2-rc.1、隔离 Web profile 从 npm 安装会话标签 0.1.3，原生检查发现 0.1.4，点击 **更新到 0.1.4** 并确认后成功热更新；测试标签的名称、颜色、ID 与会话关联全部保留，插件仍启用。其他插件不宣称逐款完成 GUI 升级，具体验证范围见各自 README 与变更记录。
-- 原生机制：[DSH 0.2.2-rc.1 插件页说明](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.1/packages/client/ui-plugin-manager/README.zh.md#更新注册表组合包)。不重复内置更新器，不额外安装常驻更新服务。
-- 报错请提供 DSH／系统／插件版本、安装来源及复现步骤；不要上传密钥、完整会话或私人配置。
+未覆盖：Windows／Linux、其他主题／语言、超大量会话、热卸载恢复、与其他替换工作区 Slot 插件的组合。
 
-## 许可
+## 社区调研
 
-各插件随目录标注：多数为 MIT；`dsh-quick-chat` 是 JaMoLpE88/dsh-desktop-chat 的 fork，沿用 Apache-2.0 并保留 NOTICE。
-`dsh-subscription-qoder` 是 mo-n/dsh-provider-qoder 的 fork，沿用 MIT，见[上游声明](dsh-subscription-qoder/UPSTREAM.md)。
+- [tuogusa/dsh-session-tags](https://github.com/tuogusa/dsh-session-tags)：设置页标签管理与搜索。
+- [shuiyujinlan/dsh-session-tags](https://github.com/shuiyujinlan/dsh-session-tags)：彩色层级标签树，但旧版侧栏 CSS 类名、行首小点不适合本插件的集成目标。
+- [DSH 会话菜单扩展设计](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.1/.agents/notes/archived/architecture/2026-09-17-session-row-menu-actions-slot.zh.md)。
+
+参考以上功能和公开接口，代码独立实现；包名使用 `dsh-session-labels`，避免与社区已有 `dsh-session-tags` 重名。MIT。
+
+## 上游与许可
+
+本插件的原始版本来自 [fujingzhai/youxia-dsh-plugins](https://github.com/fujingzhai/youxia-dsh-plugins)（作者 **游夏 / youxia**）中的 `dsh-session-labels`，遵循 MIT 许可，原版权声明保留在 [LICENSE](LICENSE)。本仓库在其基础上独立维护，新增功能与上游改动互不保证同步。

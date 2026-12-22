@@ -1,5 +1,0 @@
-- insert:
-    - id: session-fee
-      name: dsh-session-fee
-      config:
-        priceBook: ./prices.json

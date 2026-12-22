@@ -1,12 +1,55 @@
 {
-  "name": "youxia-dsh-plugins",
-  "private": true,
+  "name": "dsh-session-labels",
+  "version": "0.2.2",
+  "description": "Finder 风格会话标签：悬浮按钮与右键打标、标题着色或标签符号、视图筛选、新会话默认标签。",
+  "author": "tutumumu777",
   "type": "module",
-  "description": "独立安装、独立版本的 DSH 插件合集维护入口。",
-  "engines": { "node": ">=24.9" },
-  "scripts": {
-    "check": "node scripts/check.mjs",
-    "test": "node --test dsh-pi-mode/test/*.test.js dsh-session-history/test/*.test.js dsh-zh-slash/test/*.test.js dsh-session-fee/test/*.test.js dsh-default-reasoning/test/*.test.js dsh-session-labels/test/*.test.js dsh-settings-customizer/test/*.test.js dsh-speed-pair/test/*.test.js dsh-quick-chat/test/*.test.js dsh-agents-cli/test/*.test.js"
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
   },
+  "files": [
+    "index.js",
+    "lib",
+    "client.js",
+    "icon.svg",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSE"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tutumumu777/dsh-session-labels.git"
+  },
+  "homepage": "https://github.com/tutumumu777/dsh-session-labels#readme",
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-workspace",
+        "@deepseek-ai/dsh-client-ui-context-menu",
+        "@deepseek-ai/dsh-client-ui-settings"
+      ]
+    }
+  },
+  "engines": {
+    "node": ">=24.9",
+    "dsh": ">=0.2.2-rc.1"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "session",
+    "tags"
+  ],
   "license": "MIT"
 }

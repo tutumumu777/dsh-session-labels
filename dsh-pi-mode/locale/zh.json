@@ -1,6 +1,0 @@
-{
-  "meta": {
-    "title": "DSH-Pi",
-    "description": "Pi 模式与 Pi-IM 精简系统提示词，内置 Code Mode。扩展工具可由模型自主加载，也可限定为用户明确要求时使用。"
-  }
-}
