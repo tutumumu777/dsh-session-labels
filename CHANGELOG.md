@@ -4,6 +4,11 @@
 
 ## 2026-12-22
 
+### @tutumumu777/dsh-session-labels 0.2.3
+
+- 改为 npm 公共包名 `@tutumumu777/dsh-session-labels`；客户端模块 id、bundle patch 与 HTTP 路由同步改为新包名。npm 上不带作用域的 `dsh-session-labels` 仍是上游原版。
+- 新增 `screenshots.json`，供 dsh-market 展示插件截图；README 改为 npm 安装为主。
+
 ### dsh-session-labels 0.2.2
 
 - 仓库改为只含本插件的单插件仓库，插件包从 `dsh-session-labels/` 子目录移到仓库根目录；安装地址随之改为仓库根，功能与 0.2.1 相同。

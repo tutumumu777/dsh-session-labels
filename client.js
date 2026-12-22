@@ -1,10 +1,10 @@
 window.__ModuleLoader__.load({
-  id: 'dsh-session-labels',
+  id: '@tutumumu777/dsh-session-labels',
   factory(require) {
     const React = require('react');
     const { createPortal } = require('react-dom');
     const h = React.createElement;
-    const NS = 'youxia-session-labels';
+    const NS = 'dsh-session-labels';
     const COLORS = ['#FF3B30', '#FF9500', '#C8960A', '#34C759', '#32ADE6', '#007AFF', '#AF52DE', '#FF2D55', '#A2845E', '#6E6E73'];
     const COLOR_NAMES = ['红色', '橙色', '黄色', '绿色', '青色', '蓝色', '紫色', '粉色', '棕色', '灰色'];
     const tone = color => String(color).toUpperCase() === '#8E8E93' ? '#6E6E73' : color;
@@ -114,7 +114,7 @@ window.__ModuleLoader__.load({
           if (Array.isArray(saved?.ids) && saved.ids.every(id => typeof id === 'string') && ['any', 'all'].includes(saved.mode)) filter.set({ ids: saved.ids, mode: saved.mode, untagged: saved.untagged === true });
         } catch { /* nonessential window-local preference */ }
         async function api(command) {
-          const response = await fetch('./youxia-session-labels/api', { credentials: 'same-origin', cache: 'no-store',
+          const response = await fetch('./dsh-session-labels/api', { credentials: 'same-origin', cache: 'no-store',
             ...(command ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(command) } : {}) });
           const value = await response.json();
           if (!response.ok) throw new Error(value.error || `HTTP ${response.status}`);

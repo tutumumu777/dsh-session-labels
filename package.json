@@ -1,6 +1,6 @@
 {
-  "name": "dsh-session-labels",
-  "version": "0.2.2",
+  "name": "@tutumumu777/dsh-session-labels",
+  "version": "0.2.3",
   "description": "Finder 风格会话标签：悬浮按钮与右键打标、标题着色或标签符号、视图筛选、新会话默认标签。",
   "author": "tutumumu777",
   "type": "module",
@@ -16,9 +16,11 @@
     "lib",
     "client.js",
     "icon.svg",
+    "docs",
     "cordis.patch.yml",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "screenshots.json"
   ],
   "repository": {
     "type": "git",
@@ -51,5 +53,8 @@
     "session",
     "tags"
   ],
-  "license": "MIT"
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  }
 }

@@ -15,13 +15,27 @@ Finder 风格的 DSH 会话标签。名称、颜色和会话关联由 Host 保�
 
 最低 DSH **0.2.2-rc.1**，Node **24.9+**（使用内置 `node:sqlite`）。桌面 GUI 与 Web profile；无新增 npm 依赖。
 
-> **npm 上的 `dsh-session-labels` 仍是上游原版（0.1.6），不包含本仓库的改动。** 本仓库的 0.2.x 目前只通过下面的 Git 地址或本地链接安装，尚未发布 npm。
+本插件发布为 npm 包 **`@tutumumu777/dsh-session-labels`**。桌面版「插件」→「添加插件」，填包名：
+
+```text
+@tutumumu777/dsh-session-labels
+```
+
+或命令行（Web 版把 `desktop` 换成 `web`）：
+
+```sh
+dsh plugin --profile desktop add @tutumumu777/dsh-session-labels
+```
+
+> 刚发布的新版本可能因 pnpm 的发布等待期暂未选到，通常要等约 24 小时。npm 上另有一个同名的 `dsh-session-labels`（不带作用域）是上游原版，与本包无关，请认准 `@tutumumu777/` 前缀。
+
+已经装过 `dsh-session-labels`（包括本地 link 的 0.2.x 版本）时，先卸载旧包再装本包，不要两个同时装；标签数据库路径和内容不变，会自动沿用。
 
 ### 检查更新
 
-本仓库尚未发布 npm，DSH 自带的「检查更新」只跟踪 npm 上同名包（目前是上游 0.1.6），不会发现这里的 0.2.x 修改。Git、压缩包和 `link:` 安装不显示原生 npm 更新入口。标签数据库留在 DSH 数据目录，不在包内；升级前可备份它，勿删除数据目录。
+安装 npm 包后可使用 DSH 自带更新：打开「插件」点「刷新」，或进本插件详情的「版本 → 重新检查」，发现兼容新版后点击「更新到 <版本>」。标签数据库留在 DSH 数据目录，不在包内；升级前可备份，勿删除数据目录。
 
-Git 安装（`#main` 跟随 main；重构后的版本尚未打新标签，固定版本待后续发布时提供）：
+Git 安装（不使用 npm 时；`#main` 跟随 main，或改用版本标签）：
 
 ```text
 git+https://github.com/tutumumu777/dsh-session-labels.git#main
@@ -31,10 +45,9 @@ git+https://github.com/tutumumu777/dsh-session-labels.git#main
 
 ```sh
 dsh plugin --profile desktop add "link:$PWD"
-# Web 版把 desktop 改为 web
 ```
 
-重启 DSH；Web 页面硬刷新。卸载 `dsh-session-labels` 后重启，不删除标签数据库。
+重启 DSH；Web 页面硬刷新。卸载 `@tutumumu777/dsh-session-labels` 后重启，不删除标签数据库。
 
 ## 数据与安全
 
@@ -59,7 +72,7 @@ dsh plugin --profile desktop add "link:$PWD"
 node --test test/*.test.js
 ```
 
-33 项回归测试覆盖悬浮按钮顺序、会话目标捕获、点击事件隔离、两个入口的动作与状态共享、卸载释放，以及校验、原子创建并打标、重命名、删除关联、幂等写入、失败回滚、访问鉴权、多标签筛选、手动排序写入保护和远程搜索交集，还有新会话默认标签的开关与选择、只对新建普通会话生效、复用旧空白草稿也打标而恢复旧对话不打、重复触发不重复打标、关闭或标签删除后不写入、旧库字段补齐与失效选择清理、按标签清理已删除和已归档会话关联（范围由 Host 核对）、右键顶层清除标签及其删除线标签图标。
+34 项回归测试覆盖悬浮按钮顺序、会话目标捕获、点击事件隔离、两个入口的动作与状态共享、卸载释放，以及校验、原子创建并打标、重命名、删除关联、幂等写入、失败回滚、访问鉴权、多标签筛选、手动排序写入保护和远程搜索交集，还有新会话默认标签的开关与选择、只对新建普通会话生效、复用旧空白草稿也打标而恢复旧对话不打、重复触发不重复打标、关闭或标签删除后不写入、旧库字段补齐与失效选择清理、按标签清理已删除和已归档会话关联（范围由 Host 核对）、右键顶层清除标签及其删除线标签图标、npm 包名与客户端模块／补丁／路由一致。
 
 2026-11-06，在 macOS、DSH **0.2.2-rc.1**、独立 `DSH_HOME`＋Web profile 中完成 GUI 主流程实测：
 
@@ -82,7 +95,7 @@ node --test test/*.test.js
 - [shuiyujinlan/dsh-session-tags](https://github.com/shuiyujinlan/dsh-session-tags)：彩色层级标签树，但旧版侧栏 CSS 类名、行首小点不适合本插件的集成目标。
 - [DSH 会话菜单扩展设计](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.1/.agents/notes/archived/architecture/2026-09-17-session-row-menu-actions-slot.zh.md)。
 
-参考以上功能和公开接口，代码独立实现；包名使用 `dsh-session-labels`，避免与社区已有 `dsh-session-tags` 重名。MIT。
+参考以上功能和公开接口，代码独立实现；包名使用 `@tutumumu777/dsh-session-labels`，与社区已有 `dsh-session-tags`、上游 `dsh-session-labels` 区分。MIT。
 
 ## 上游与许可
 

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-const NS = 'youxia-session-labels';
+const NS = 'dsh-session-labels';
 function harness() {
   const slots = [], menus = [], effects = [], disposed = [], requests = [], opened = [];
   const state = { revision: 0, tags: [{ id: 'red', name: '论文', color: '#FF3B30' }], assignments: {}, appearance: 'tint' };

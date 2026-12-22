@@ -5,7 +5,7 @@ import { catalog, staleSessionIds } from './lib/sessions.js';
 import { autoAssignDefaultTag, isBlankBoundary } from './lib/default-tag.js';
 
 export const name = 'session-labels';
-export const ROUTE = '/youxia-session-labels/api';
+export const ROUTE = '/dsh-session-labels/api';
 // DSH 0.2.3 起 WebServer 先按路由准入（默认 required），handler 第三个参数就是准入的 Peer；
 // 此时再调 connection.admit 还得另外注入 connection.authentication，所以直接认这个 Peer。旧版不传 Peer，仍自己 admit。
 export function authorize(ctx, req, peer) {
