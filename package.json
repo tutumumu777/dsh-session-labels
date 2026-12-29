@@ -1,6 +1,6 @@
 {
   "name": "@tutumumu777/dsh-session-labels",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "Finder 风格会话标签：悬浮按钮与右键打标、标题着色或标签符号、视图筛选、新会话默认标签。",
   "author": "tutumumu777",
   "type": "module",

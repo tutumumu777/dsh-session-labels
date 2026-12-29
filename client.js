@@ -8,7 +8,7 @@ window.__ModuleLoader__.load({
     const COLORS = ['#FF3B30', '#FF9500', '#C8960A', '#34C759', '#32ADE6', '#007AFF', '#AF52DE', '#FF2D55', '#A2845E', '#6E6E73'];
     const COLOR_NAMES = ['红色', '橙色', '黄色', '绿色', '青色', '蓝色', '紫色', '粉色', '棕色', '灰色'];
     const tone = color => String(color).toUpperCase() === '#8E8E93' ? '#6E6E73' : color;
-    const EMPTY = { revision: -1, tags: [], assignments: {}, appearance: 'tint', defaultEnabled: false, defaultTagId: null };
+    const EMPTY = { revision: -1, tags: [], assignments: {}, appearance: 'tint', multiEnabled: false, defaultEnabled: false, defaultTagId: null };
     const own = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
     const idsFor = (state, id) => own(state.assignments, id) ? state.assignments[id] : [];
     function matches(state, id, filter) {
@@ -24,6 +24,123 @@ window.__ModuleLoader__.load({
       return { ...snapshot, ids, byId: Object.fromEntries(ids.map(id => [id, snapshot.byId[id]])) };
     }
     const filterActive = f => f.untagged || f.ids.length > 0;
+    // 自定义标签面板（左键图标入口）复用原生菜单卡片。鼠标在卡片外移动（或离开
+    // 窗口）就延时关闭；卡片上的指针操作会取消这次关闭，触屏/笔的移动不参与判定。
+    function autoDismissOnMouseLeave(surface, dismiss, options = {}) {
+      const delay = options.delay ?? 200;
+      const timers = options.timers ?? { set: (fn, ms) => setTimeout(fn, ms), clear: id => clearTimeout(id) };
+      const doc = options.document ?? (typeof document !== 'undefined' ? document : null);
+      let timer = null;
+      const cancel = () => { if (timer !== null) { timers.clear(timer); timer = null; } };
+      const schedule = () => {
+        if (timer !== null) return;
+        timer = timers.set(() => { timer = null; try { dismiss?.(); } catch { /* 菜单可能已自行关闭 */ } }, delay);
+      };
+      const inside = event => surface.contains?.(event?.target) === true;
+      const move = event => {
+        if (event?.pointerType && event.pointerType !== 'mouse') return;
+        if (inside(event)) cancel(); else schedule();
+      };
+      const enter = () => cancel();
+      const down = event => { if (inside(event)) cancel(); };
+      const leave = event => {
+        if (event?.pointerType && event.pointerType !== 'mouse') return;
+        schedule();
+      };
+      // 卡片自身的 pointerleave 在指针离开时立即计时，即使之后不再有任何移动事件，
+      // 也不会出现面板留在原地的情况。
+      surface.addEventListener('pointerleave', leave);
+      surface.addEventListener('pointerenter', enter);
+      surface.addEventListener('pointerdown', down);
+      // 捕获阶段监听，避免其他区域的 pointermove 处理器拦截事件后关闭失效。
+      doc?.addEventListener?.('pointermove', move, true);
+      doc?.documentElement?.addEventListener?.('pointerleave', leave, true);
+      return () => {
+        cancel();
+        surface.removeEventListener('pointerleave', leave);
+        surface.removeEventListener('pointerenter', enter);
+        surface.removeEventListener('pointerdown', down);
+        doc?.removeEventListener?.('pointermove', move, true);
+        doc?.documentElement?.removeEventListener?.('pointerleave', leave, true);
+      };
+    }
+    // 会话菜单里的「标签」是原生 children 子菜单：原样沿用原生悬停展开、右侧定位、
+    // 移出收起与键盘操作。原生 child action 被选中时会关闭整个菜单，所以这里在
+    // 捕获阶段拦下标签子菜单行的点击，只执行对应的打标操作，不触发生效即关闭的原生路径。
+    const TAG_SUBMENU_LABEL = '标签';
+    const TAG_CREATE_LABEL = '新建标签…';
+    const TAG_CLEAR_LABEL = '清除此会话标签';
+    const rowText = node => (node?.getAttribute?.('aria-label') || node?.textContent || '').trim();
+    // 判断一次点击是否落在会话菜单「标签」展开的二级菜单行上，并记录它在该
+    // 子菜单内的序号。
+    function tagSubmenuClick(doc, event) {
+      const button = event?.target?.closest?.('button[role="menuitem"]');
+      if (!button || button.hasAttribute?.('data-menu-back')) return null;
+      const panel = button.closest?.('[role="menu"]');
+      if (!panel || panel.hasAttribute?.('data-context-menu')) return null;
+      const rows = [...(doc?.querySelectorAll?.('[data-context-menu] button[role="menuitem"][aria-haspopup="menu"][aria-expanded="true"]') ?? [])];
+      const parent = rows.find(row => rowText(row) === TAG_SUBMENU_LABEL);
+      const card = parent?.closest?.('[data-context-menu]');
+      if (!card || card === panel || card.contains?.(parent) !== true) return null;
+      const children = [...(panel.querySelectorAll?.('button[role="menuitem"]:not([data-menu-back])') ?? [])];
+      const index = children.indexOf(button);
+      if (index < 0) return null;
+      return { index, label: rowText(button), labels: children.map(rowText), button, panel, card };
+    }
+    // 子菜单的行顺序就是我们给出的顺序：各标签 → 新建 → （已打标时）清除。
+    // 按位置归属并核对当前行文本，避免标签名与固定行重名时认错，也不接管别人
+    // 提供的同名「标签」子菜单。
+    // 接管标签行（切换后保持展开）和子菜单里的「清除此会话标签」（清空后保持展开）；
+    // 「新建标签…」仍走原生动作，关闭菜单并打开新建对话框。
+    function tagSubmenuIntent(hit, state, sessionId) {
+      const tags = state?.tags ?? [];
+      const index = hit?.index;
+      if (!Number.isInteger(index) || index < 0) return null;
+      const assigned = idsFor(state, sessionId);
+      // 菜单里的每一行都带着自己当时的勾选标记；行数、顺序、勾选状态必须和
+      // 当前数据渲染的标签子菜单完全一致，否则不接管，交给原生菜单处理。
+      const labels = [
+        ...tags.map(tag => `${assigned.includes(tag.id) ? '✓  ' : ''}${tag.name}`),
+        TAG_CREATE_LABEL,
+        ...(assigned.length ? [TAG_CLEAR_LABEL] : []),
+      ];
+      if (!Array.isArray(hit?.labels) || hit.labels.length !== labels.length
+        || hit.labels.some((label, at) => label !== labels[at])) return null;
+      if (index >= tags.length) {
+        return assigned.length && index === tags.length + 1 ? { kind: 'clear' } : null;
+      }
+      const tag = tags[index];
+      return { kind: 'tag', id: tag.id, name: tag.name };
+    }
+    // 在捕获阶段截获点击，避免官方数据动作“先关闭再执行”。次要项由调用方决定是否接管。
+    function guardTagSubmenuClicks(doc, resolve) {
+      const click = event => {
+        const hit = tagSubmenuClick(doc, event);
+        if (!hit) return;
+        const action = resolve(hit);
+        if (!action) return;
+        event.preventDefault?.();
+        event.stopPropagation?.();
+        action.run?.();
+      };
+      doc?.addEventListener?.('click', click, true);
+      return () => doc?.removeEventListener?.('click', click, true);
+    }
+    // 原生菜单把 Tab 当作“选定当前行”；标签面板是多选控件，Tab 只移动焦点。
+    // 在捕获阶段处理，避免焦点跳到页面背后或误触禁用项，并在面板内循环。
+    function handleTagMenuTab(event, root, document) {
+      if (event?.key !== 'Tab') return false;
+      const items = [...(root?.querySelectorAll?.('button:not(:disabled):not([aria-disabled="true"])') ?? [])];
+      if (!items.length) return false;
+      event.preventDefault?.();
+      event.stopPropagation?.();
+      const index = items.indexOf(document?.activeElement);
+      const backwards = event.shiftKey === true;
+      const next = index < 0 ? (backwards ? items.length - 1 : 0)
+        : (index + (backwards ? -1 : 1) + items.length) % items.length;
+      items[next]?.focus?.();
+      return true;
+    }
     function protectOrder(actions, f) {
       return !filterActive(f) ? actions : { ...actions, syncSessionOrders() {}, setSessionOrder() {} };
     }
@@ -63,6 +180,11 @@ window.__ModuleLoader__.load({
         h('circle', { cx: 7.5, cy: 7.5, r: 1.2, fill: color, stroke: 'none' })),
       h('path', { d: 'M1.5 12H22.5' }));
     }
+    function PlusIcon({ size = 16, color = 'currentColor' }) {
+      return h('svg', { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: color,
+        strokeWidth: 1.7, strokeLinecap: 'round', 'aria-hidden': true },
+      h('path', { d: 'M12 5v14M5 12h14' }));
+    }
     function source(initial) {
       let value = initial;
       const listeners = new Set();
@@ -76,18 +198,21 @@ window.__ModuleLoader__.load({
 .yxsl-row{display:flex;align-items:center;gap:10px;min-width:0}.yxsl-stack{display:flex;flex-direction:column;gap:14px}.yxsl-grow{flex:1;min-width:0}
 .yxsl-muted{margin:0;font-size:12px;color:var(--dsw-alias-label-tertiary,#888);line-height:1.5}.yxsl-btn{appearance:none;border:0.5px solid var(--dsw-alias-border-l4,#8884);background:var(--dsw-alias-bg-layer-3,transparent);border-radius:var(--dsw-radius-md,8px);padding:5px 12px;font:inherit;font-size:13px;line-height:1.5}.yxsl button.yxsl-create{height:auto;padding:3px 7px;border:0;background:transparent;color:var(--dsw-alias-label-primary,inherit);font-size:13px;line-height:1.5;border-radius:5px;box-shadow:inset 0 0 0 .5px var(--dsw-alias-border-l3,#8885);display:inline-flex;align-items:center;gap:5px}@media (hover:hover){.yxsl button.yxsl-create:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover,#8882)}}.yxsl-open{border:0;background:none;padding:0;font:inherit;font-weight:500;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.yxsl-open:hover{text-decoration:underline}
 .yxsl-input{height:34px;border:0.5px solid var(--dsw-alias-border-l4,#8884);background:var(--dsw-alias-bg-layer-3,transparent);border-radius:var(--dsw-radius-md,8px);padding:0 12px;min-width:0;font:inherit;font-size:13px;line-height:1.5}.yxsl-input[type=color]{width:42px;padding:3px}
-.yxsl-palette{display:flex;flex-wrap:wrap;gap:8px}.yxsl-swatch{width:28px;height:28px;border-radius:50%;border:3px solid transparent;background:var(--tag);box-shadow:inset 0 0 0 1px #0001;position:relative}.yxsl-swatch[aria-pressed=true]{outline:2px solid var(--tag);outline-offset:2px}.yxsl-swatch[aria-pressed=true]:after{content:'✓';color:#fff;text-shadow:0 1px 3px #0008;font-size:15px;font-weight:600}.yxsl-colorpick{display:inline-flex;padding:0;cursor:pointer}.yxsl-colorpick input{position:absolute;inset:0;width:100%;height:100%;opacity:0;padding:0;border:0;cursor:pointer}
+.yxsl-palette{display:flex;flex-wrap:wrap;gap:8px}.yxsl-swatch{width:28px;height:28px;border-radius:50%;border:3px solid transparent;background:var(--tag);box-shadow:inset 0 0 0 1px #0001;position:relative}.yxsl-swatch[aria-pressed=true],.yxsl-colorpick[data-active=true]{outline:2px solid var(--tag);outline-offset:2px}.yxsl-swatch[aria-pressed=true]:after{content:'✓';color:#fff;text-shadow:0 1px 3px #0008;font-size:15px;font-weight:600}.yxsl-colorpick{display:inline-flex;padding:0;cursor:pointer}.yxsl-colorpick input{position:absolute;inset:0;width:100%;height:100%;opacity:0;padding:0;border:0;cursor:pointer}
 .yxsl-chip{border:0;border-radius:5px;padding:3px 7px;display:inline-flex;align-items:center;gap:5px;background:color-mix(in srgb,var(--tag) 12%,transparent);color:var(--dsw-alias-label-primary,inherit);max-width:100%;overflow:hidden}.yxsl-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.yxsl-hover{display:flex;flex-wrap:wrap;gap:6px}.yxsl-hover .yxsl-chip{padding:1px 6px;gap:4px;font-size:12px;line-height:16px;color:#fff}
 .yxsl-settings{max-width:760px;font-size:13px;line-height:1.5}.yxsl-lead{display:flex;flex-direction:column;gap:4px;margin:0 0 4px}.yxsl-actions{display:flex;padding-top:12px}.yxsl-card{padding:4px 0 0}.yxsl-field{display:flex;flex-direction:column;gap:6px;padding:12px 0;border-bottom:0.5px solid var(--dsw-alias-border-l2,#8883)}.yxsl-fieldhead{display:flex;align-items:center;gap:8px}.yxsl-switch{display:inline-flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap}.yxsl-switch input{margin:0}.yxsl-label{flex:1;min-width:0;font-size:13px;font-weight:500;line-height:1.5}.yxsl-tagrow{display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:0.5px solid var(--dsw-alias-border-l2,#8882)}.yxsl-tagrow:last-child{border-bottom:0}.yxsl-order{display:inline-flex}.yxsl-order button{width:24px;height:24px;padding:0}.yxsl button.yxsl-count,.yxsl span.yxsl-count{border:0;background:none;padding:0;font-size:12px;line-height:1.5;font-weight:400;color:var(--dsw-alias-label-tertiary,#888);opacity:1;text-align:left}.yxsl button.yxsl-unlink{width:22px;height:22px;padding:0;display:inline-flex;align-items:center;justify-content:center;line-height:0;flex:none;color:var(--dsw-alias-label-tertiary,#888)}.yxsl-sessions{display:flex;flex-direction:column;padding:2px 0 8px}.yxsl-session{display:flex;align-items:center;gap:8px;min-width:0;padding:6px 0}.yxsl-session b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.yxsl-mark{flex:none;border-radius:4px;padding:0 5px;font-size:11px;line-height:18px;color:var(--dsw-alias-label-secondary,#666);background:var(--dsw-alias-bg-layer-4,#8881)}
 .yxsl-backdrop{position:fixed;inset:0;z-index:2200;background:#0004;display:grid;place-items:center;padding:20px}.yxsl-dialog{background:var(--dsw-specific-menu,#fff);color:var(--dsw-alias-label-primary,#222);border:1px solid var(--dsw-alias-border-l1,#8884);border-radius:16px;padding:22px;width:min(440px,100%);max-height:85vh;overflow:auto;box-shadow:0 20px 80px #0004;font-size:13px;line-height:1.5}.yxsl-dialog h2{font-size:15px;font-weight:600;margin:0}.yxsl-error{color:var(--dsw-alias-label-error,#e44848);font-size:12px;line-height:1.5;white-space:pre-wrap}.yxsl-danger{color:var(--dsw-alias-label-error,#e44848)!important}
 .yxsl-filter{padding:0;font-size:13px;line-height:20px;font-weight:400;color:var(--dsw-alias-label-primary)}.yxsl-filter:before{content:'';display:block;height:.5px;margin:3px 8px;background:var(--dsw-alias-border-l2,#8883)}.yxsl-filterlabel,.yxsl-filterhint{padding:3px 8px;font-size:11px;line-height:15px;font-weight:400;color:var(--dsw-alias-label-tertiary,#888)}.yxsl-filterhint{margin:0}.yxsl-filterlist{max-height:210px;overflow:auto;display:flex;flex-direction:column}.yxsl-filteritem{border:0;background:transparent;text-align:left;display:flex;align-items:center;gap:6px;width:100%;min-height:30px;padding:4px 8px;border-radius:var(--dsw-radius-md,8px);font-size:13px;line-height:20px;font-weight:400}.yxsl-filteritem:hover,.yxsl-filteritem:focus-visible{background:var(--dsw-alias-interactive-bg-hover,#8882);outline:none}.yxsl-filtericon,.yxsl-filtercheck{display:inline-flex;flex:none;width:14px;height:14px;align-items:center;justify-content:center}.yxsl-filtercheck{margin-inline-start:auto}.yxsl-filter select{height:30px;font-size:13px;line-height:20px}
+.yxsl-tagmenu{display:flex;flex-direction:column;width:240px;max-width:100%}.yxsl-tagmenuitem{display:flex;align-items:center;gap:6px;width:100%;min-height:34px;padding:6px 8px;border:0;border-radius:var(--dsw-radius-md,8px);background:transparent;color:var(--dsw-alias-label-primary,#222);cursor:pointer;font-size:13px;line-height:20px;text-align:left}.yxsl-tagmenuitem:focus-visible:not(:disabled):not([aria-disabled="true"]){background:var(--dsw-alias-interactive-bg-hover,#8882);outline:none}.yxsl-tagmenuitem:disabled,.yxsl-tagmenuitem[aria-disabled="true"]{opacity:.4;cursor:not-allowed}@media (hover:hover){.yxsl-tagmenuitem:hover:not(:disabled):not([aria-disabled="true"]){background:var(--dsw-alias-interactive-bg-hover,#8882)}}.yxsl-tagmenuicon,.yxsl-tagmenucheck{display:inline-flex;flex:none;width:14px;height:14px;align-items:center;justify-content:center}.yxsl-tagmenuicon{color:var(--dsw-alias-menu-icon,#888)}.yxsl-tagmenuplus{display:inline-flex;flex:none;width:14px;height:14px;align-items:center;justify-content:center;font-size:16px;line-height:1;color:var(--dsw-alias-menu-icon,#888)}.yxsl-tagmenulabel{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.yxsl-tagmenucheck{margin-inline-start:auto;color:var(--dsw-alias-label-primary,#222)}.yxsl-tagmenuseparator{height:.5px;margin:3px 8px;background:var(--dsw-alias-border-l2,#8883)}
 .yxsl-marks{display:inline-flex;gap:3px;align-items:center;flex:none}.yxsl-title-color{color:var(--yxsl-color)!important}
 .yxsl-row-action{flex:none;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;margin:-4px;border:0;border-radius:var(--dsw-radius-xs);padding:0;background:transparent;cursor:pointer;color:var(--dsw-alias-label-tertiary)}.yxsl-row-action:focus-visible{outline-offset:-2px}@media (hover:hover){.yxsl-row-action:hover{color:var(--dsw-alias-label-primary)}}
 .yxsl-empty{padding:18px 0;text-align:center;color:var(--dsw-alias-label-tertiary,#888)}
 `;
     return {
       // Exposed pure helpers permit regression tests without a browser or private APIs.
-      matches, filterSnapshot, protectOrder, filterSearch, sessionRows,
+      matches, filterSnapshot, autoDismissOnMouseLeave, handleTagMenuTab,
+      tagSubmenuClick, tagSubmenuIntent, guardTagSubmenuClicks,
+      protectOrder, filterSearch, sessionRows,
       inject: ['slots', 'contextMenus', 'uiWorkspace'],
       apply(ctx) {
         let alive = true, reading, requestSerial = 0, timer;
@@ -155,7 +280,9 @@ window.__ModuleLoader__.load({
             h('input', { className: 'yxsl-input', value: name, maxLength: 64, required: true, autoFocus: true,
               placeholder: '例如：论文、待整理、重要', onChange: event => setName(event.target.value) })),
           h(Palette, { value: color, onChange: setColor }),
-          h('div', { className: 'yxsl-row' }, h('span', {}, '自定颜色'), h('label', { className: 'yxsl-swatch yxsl-colorpick', style: { '--tag': color }, title: '自定颜色' }, h('input', { type: 'color', value: color, 'aria-label': '自定颜色', onChange: event => setColor(event.target.value.toUpperCase()) })),
+          h('div', { className: 'yxsl-row' }, h('span', {}, '自定颜色'), h('label', { className: 'yxsl-swatch yxsl-colorpick', style: { '--tag': color },
+            'data-active': COLORS.includes(color) ? undefined : 'true', title: '当前自定颜色' },
+          h('input', { type: 'color', value: color, 'aria-label': '自定颜色', onChange: event => setColor(event.target.value.toUpperCase()) })),
             h('span', { className: 'yxsl-chip', style: { '--tag': color } }, h(TagIcon, { color, size: 14, filled: true }), h('span', {}, name || '标签预览'))),
           status.error && h('p', { role: 'alert', className: 'yxsl-error' }, status.error),
           h('div', { className: 'yxsl-row', style: { justifyContent: 'flex-end' } },
@@ -209,7 +336,7 @@ window.__ModuleLoader__.load({
           const when = value => value ? new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(value) : '';
           return h('section', { className: 'yxsl yxsl-settings' },
             h('div', { className: 'yxsl-lead' },
-              h('p', { className: 'yxsl-muted' }, '用标签整理会话。右键会话 → 标签即可打标；同一会话可拥有多个标签。'),
+              h('p', { className: 'yxsl-muted' }, '用标签整理会话。右键会话 → 标签即可打标；可在下方选择是否允许同一会话使用多个标签。'),
               h('p', { className: 'yxsl-muted' }, '删除标签只移除标签及其关联，不删除会话。数据保存在本机 Host，卸载后保留；不会发送到第三方。')),
             status.error && h('div', { className: 'yxsl-error', role: 'alert' }, status.error, ' ', h('button', { className: 'yxsl-btn', onClick: refresh }, '重试')),
             h('div', { className: 'yxsl-field' },
@@ -221,6 +348,17 @@ window.__ModuleLoader__.load({
               h('p', { className: 'yxsl-muted' }, appearance === 'marks'
                 ? '只显示标签符号，不改变标题颜色。'
                 : '标题使用第一个标签的颜色。还有其他标签时，用标签符号显示。')),
+            h('div', { className: 'yxsl-field' },
+              h('div', { className: 'yxsl-fieldhead' },
+                h('span', { className: 'yxsl-label' }, '允许多选标签'),
+                h('label', { className: 'yxsl-switch' },
+                  h('input', { type: 'checkbox', checked: state.multiEnabled === true, disabled: status.pending || status.loading,
+                    'aria-label': '允许同一会话使用多个标签',
+                    onChange: event => mutate({ op: 'multi', enabled: event.target.checked }) }),
+                  state.multiEnabled === true ? '已开启' : '已关闭')),
+              h('p', { className: 'yxsl-muted' }, state.multiEnabled === true
+                ? '开启后，一个会话可以同时选中多个标签。'
+                : '关闭后，给会话选择新标签时会自动取消旧标签。')),
             h('div', { className: 'yxsl-field' },
               h('div', { className: 'yxsl-fieldhead' },
                 h('span', { className: 'yxsl-label' }, '新会话默认标签'),
@@ -291,17 +429,75 @@ window.__ModuleLoader__.load({
               ctx.contextMenus.open({ kind: NS, value: { sessionId, displayTitle } }, { x: rect.left, y: rect.bottom });
             } }, h(TagIcon, { size: 14 }));
         }
+        // 会话菜单的「标签」恢复为原生 children 子菜单：悬停时在右侧展开，
+        // 和其他带箭头的条目一致。原生子菜单行被点击后本来会关闭整个菜单；
+        // 捕获阶段的点击拦截（见 guardTagSubmenuClicks）让打标行只切换标签、
+        // 不触发关闭，所以可连续多选。菜单与子菜单本身仍用原生实现。
         function tagActions(sessionId) {
           const state = data.getSnapshot(), status = ui.getSnapshot(), tags = idsFor(state, sessionId);
           return [
-            ...state.tags.map(tag => ({ id: tag.id, label: `${tags.includes(tag.id) ? '✓  ' : ''}${tag.name}`,
-              icon: { key: `${NS}.color`, src: tone(tag.color) }, disabled: status.pending,
+            // 保存期间不要把标签行设为 disabled：首次打标会新增顶层「清除此会话标签」，
+            // 原生菜单在页脚行数变化时会重跑 autoFocus；若被点的行同时因 disabled 失焦，
+            // 焦点会被拉回主菜单并收起子菜单。写入中的点击已由拦截逻辑忽略。
+            ...state.tags.map(tag => ({ id: `tag-${tag.id}`, label: `${tags.includes(tag.id) ? '✓  ' : ''}${tag.name}`,
+              icon: { key: `${NS}.color`, src: tone(tag.color) },
               run: async () => { await mutate({ op: 'assign', sessionId, id: tag.id, enabled: !tags.includes(tag.id) }); } })),
-            { id: 'create', label: '＋ 新建标签…', separatorBefore: !!state.tags.length, disabled: status.loading || status.pending,
-              run: () => openModal({ kind: 'create', sessionId }) },
-            ...(tags.length ? [{ id: 'clear', label: '清除此会话标签', icon: { key: `${NS}.clear` }, disabled: status.pending,
+            { id: 'create', label: TAG_CREATE_LABEL, icon: { key: `${NS}.plus` }, separatorBefore: !!state.tags.length,
+              disabled: status.loading || status.pending,
+              run: () => { ctx.contextMenus.close(); openModal({ kind: 'create', sessionId }); } },
+            ...(tags.length ? [{ id: 'clear', label: TAG_CLEAR_LABEL, icon: { key: `${NS}.clear` }, disabled: status.pending,
               run: async () => { await mutate({ op: 'clear', sessionId }); } }] : [])
           ];
+        }
+        // Hover-button tag popup: plain buttons rather than native action items so
+        // multiple toggles stay available; leaving the card with a mouse dismisses
+        // it after a short grace period. The right-click entry uses a native submenu.
+        function tagMenuItem({ key, label, checkable = true, checked = false, icon, disabled, onSelect }) {
+          return h('button', { key, type: 'button', role: checkable ? 'menuitemcheckbox' : 'menuitem', className: 'yxsl-tagmenuitem',
+            'aria-label': label, 'aria-checked': checkable ? checked : undefined,
+            'aria-disabled': disabled ? 'true' : undefined,
+            onClick: () => disabled ? undefined : onSelect() },
+          h('span', { className: 'yxsl-tagmenuicon', 'aria-hidden': true }, icon),
+          h('span', { className: 'yxsl-tagmenulabel' }, label),
+          checked && h('span', { className: 'yxsl-tagmenucheck', 'aria-hidden': true },
+            h('svg', { width: 14, height: 14, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' },
+              h('path', { d: 'M4.5 12.5l5 5 10-11' }))));
+        }
+        function TagMenu({ target, dismiss }) {
+          const state = useSource(data), status = useSource(ui);
+          const sessionId = target?.value?.sessionId;
+          const root = React.useRef(null);
+          const dismissRef = React.useRef(dismiss);
+          dismissRef.current = dismiss;
+          React.useEffect(() => {
+            // `role="menu"` is only present while the card is visible (the primitive
+            // removes it during the opening phase in newer DSH), so prefer the
+            // context-menu marker that the card carries as soon as it mounts.
+            const surface = root.current?.closest?.('[data-context-menu]')
+              ?? root.current?.closest?.('[role="menu"]')
+              ?? root.current;
+            if (!surface) return;
+            return autoDismissOnMouseLeave(surface, () => dismissRef.current?.());
+          }, [sessionId]);
+          if (!sessionId) return null;
+          const assigned = idsFor(state, sessionId);
+          return h('div', { ref: root, className: 'yxsl yxsl-tagmenu',
+            'aria-busy': status.loading || status.pending ? 'true' : undefined,
+            onKeyDownCapture: event => handleTagMenuTab(event, root.current, document) },
+            ...state.tags.map(tag => tagMenuItem({ key: tag.id, label: tag.name, checked: assigned.includes(tag.id),
+              icon: h(TagIcon, { size: 14, color: tone(tag.color), filled: true }), disabled: status.pending,
+              onSelect: () => mutate({ op: 'assign', sessionId, id: tag.id, enabled: !assigned.includes(tag.id) }) })),
+            state.tags.length > 0 && h('div', { key: 'separator', className: 'yxsl-tagmenuseparator', role: 'separator' }),
+            h('button', { key: 'create', type: 'button', role: 'menuitem', className: 'yxsl-tagmenuitem',
+              disabled: status.loading || status.pending, onClick: () => openModal({ kind: 'create', sessionId }) },
+            h('span', { className: 'yxsl-tagmenuplus', 'aria-hidden': true }, '＋'), h('span', { className: 'yxsl-tagmenulabel' }, '新建标签…')),
+            assigned.length > 0 && tagMenuItem({ key: 'clear', label: '清除此会话标签', checkable: false,
+              icon: h(TagOffIcon, { size: 14, color: 'currentColor' }), disabled: status.pending,
+              onSelect: () => {
+                // 清除后这一行会被卸载，先把焦点交给首个标签行，避免菜单仍开着却丢失键盘位置。
+                root.current?.querySelector?.('button.yxsl-tagmenuitem')?.focus?.({ preventScroll: true });
+                return mutate({ op: 'clear', sessionId });
+              } }));
         }
         function Hover({ sessionId }) {
           const state = useSource(data);
@@ -356,21 +552,48 @@ window.__ModuleLoader__.load({
         put('shell.overlay', Overlay);
         ctx.effect(() => ctx.contextMenus.register({
           id: NS, target: 'session', order: 10000, observe: () => [data, ui],
-          resolve: ({ sessionId }) => [{ id: 'tags', label: '标签', icon: { key: NS }, separatorBefore: true,
+          resolve: ({ sessionId }) => [{ id: 'tags', label: TAG_SUBMENU_LABEL, icon: { key: NS }, separatorBefore: true,
             afterContent: true, children: tagActions(sessionId) },
           ...(idsFor(data.getSnapshot(), sessionId).length ? [{ id: 'clear', label: '清除此会话标签', afterContent: true,
             icon: { key: `${NS}.clear` }, disabled: ui.getSnapshot().pending,
             run: async () => { await mutate({ op: 'clear', sessionId }); } }] : [])]
         }));
-        // A plugin-owned target lets the shared native popup show tags directly,
-        // without resolving unrelated session actions or nesting a submenu.
+        // A plugin-owned target lets the shared native popup show the custom tag
+        // panel, without resolving unrelated session actions or nesting a submenu.
         ctx.effect(() => ctx.contextMenus.register({
-          id: NS, target: NS, order: 10000, observe: () => [data, ui],
-          resolve: ({ sessionId }) => tagActions(sessionId)
+          id: NS, target: NS, order: 10000, resolve: () => []
         }));
+        put('contextMenu.content', TagMenu, { key: NS });
         put('contextMenu.icon', TagIcon, { key: NS });
         put('contextMenu.icon', TagOffIcon, { key: `${NS}.clear` });
+        put('contextMenu.icon', PlusIcon, { key: `${NS}.plus` });
         put('contextMenu.icon', ({ icon }) => h(TagIcon, { filled: true, color: /^#[\dA-F]{6}$/i.test(icon.src || '') ? icon.src : 'currentColor' }), { key: `${NS}.color` });
+        // 原生子菜单行的点击在 React 委托层触发；在更早的捕获阶段拦下，
+        // 选中标签后菜单保持打开，鼠标移出子菜单时由原生 PointerGrace 收起。
+        ctx.effect(() => guardTagSubmenuClicks(document, hit => {
+          const target = ctx.contextMenus.active.getSnapshot();
+          if (target?.kind !== 'session') return null;
+          const sessionId = target.value?.sessionId;
+          if (!sessionId) return null;
+          const action = tagSubmenuIntent(hit, data.getSnapshot(), sessionId);
+          if (!action) return null;
+          return {
+            run: () => {
+              // 与原生行一致：一次写入未落地前，后续点击不改变状态，也不关闭菜单。
+              if (ui.getSnapshot().pending) return;
+              if (action.kind === 'clear') {
+                // 清除后这行会消失；先把焦点留在子菜单剩余的标签行上，避免原生 autoFocus
+                // 因顶层「清除此会话标签」条目消失而把焦点拉回主菜单、收起子菜单。
+                const stay = hit.panel?.querySelector?.('button[role="menuitem"]:not([data-menu-back]):not(:disabled)');
+                stay?.focus?.({ preventScroll: true });
+                void mutate({ op: 'clear', sessionId });
+                return;
+              }
+              const assigned = idsFor(data.getSnapshot(), sessionId).includes(action.id);
+              void mutate({ op: 'assign', sessionId, id: action.id, enabled: !assigned });
+            },
+          };
+        }));
 
         // Narrow compatibility seam: decorate the existing workspace component and its
         // useSessions input BEFORE grouping/watermarks; never mutate the Host list.
@@ -379,8 +602,13 @@ window.__ModuleLoader__.load({
           const saved = new Map();
           let busy = false;
           function bump() {
-            const dispose = ctx.slots.register({ name: 'sidebar.workspaces', priority: 987654 }, () => null);
-            dispose();
+            // During plugin unload the slot context is already inactive; the
+            // registry wakes restored components itself, so a refused bump is
+            // harmless and must not surface as an unhandled plugin error.
+            try {
+              const dispose = ctx.slots.register({ name: 'sidebar.workspaces', priority: 987654 }, () => null);
+              dispose();
+            } catch { /* context disposed */ }
           }
           function adapt() {
             if (busy || !alive) return;

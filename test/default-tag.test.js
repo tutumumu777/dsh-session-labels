@@ -13,9 +13,7 @@ function fixture() {
   const root = mkdtempSync(join(tmpdir(), 'labels-default-'));
   const path = join(root, 'labels.sqlite');
   const store = openStore(path);
-  store.mutate({ op: 'create', name: 'P3', color: '#0969DA' });
   store.mutate({ op: 'create', name: 'Later', color: '#FF3B30' });
-  store.mutate({ op: 'default', enabled: true });
   const tagId = name => store.snapshot().tags.find(tag => tag.name === name).id;
   return { root, path, store, p3: tagId('P3'), later: tagId('Later') };
 }
@@ -38,7 +36,7 @@ test('only brand-new ordinary sessions qualify', () => {
   assert.equal(isNewOrdinarySession(session('webhook-a'), 'startup'), false);
   assert.equal(isNewOrdinarySession({ id: 'session-a' }, 'startup'), false);
 });
-test('auto-assigns once, preserves manual tags, and ignores resumes/forks', () => {
+test('auto-assigns once, respects the tag mode, and ignores resumes/forks', () => {
   const { root, path, store, p3, later } = fixture();
   try {
     assert.equal(store.snapshot().defaultTagId, p3);
@@ -53,8 +51,16 @@ test('auto-assigns once, preserves manual tags, and ignores resumes/forks', () =
     assert.equal(autoAssignDefaultTag(store, session('session-manual'), 'startup'), true);
     store.mutate({ op: 'assign', sessionId: 'session-manual', id: later, enabled: true });
     const manual = read(path).assignments['session-manual'];
-    assert.equal(manual.includes(later), true);
-    assert.equal(manual.includes(p3), true);
+    assert.deepEqual(manual, [later], 'single-tag mode replaces the default label when a manual label is chosen');
+    store.mutate({ op: 'assign', sessionId: 'session-manual-only', id: later, enabled: true });
+    assert.equal(autoAssignDefaultTag(store, session('session-manual-only'), 'startup'), false,
+      'the default label never replaces a tag the user chose first in single-tag mode');
+    assert.deepEqual(read(path).assignments['session-manual-only'], [later]);
+    store.mutate({ op: 'multi', enabled: true });
+    store.mutate({ op: 'assign', sessionId: 'session-manual', id: p3, enabled: true });
+    const multi = read(path).assignments['session-manual'];
+    assert.equal(multi.includes(later), true);
+    assert.equal(multi.includes(p3), true);
   } finally { store.close(); rmSync(root, { recursive: true, force: true }); }
 });
 test('disabled or removed defaults never write', () => {
@@ -75,8 +81,6 @@ test('plugin apply listens on agent/created and tags through the store', () => {
   const cleanup = [];
   try {
     const seed = openStore(join(root, 'session-labels', 'labels.sqlite'));
-    seed.mutate({ op: 'create', name: 'P3', color: '#0969DA' });
-    seed.mutate({ op: 'default', enabled: true });
     const p3 = seed.snapshot().defaultTagId;
     seed.close();
     let listener;
@@ -122,8 +126,6 @@ test('plugin tags a reused blank draft but not a resumed conversation', () => {
   const cleanup = [];
   try {
     const seed = openStore(join(root, 'session-labels', 'labels.sqlite'));
-    seed.mutate({ op: 'create', name: 'P3', color: '#0969DA' });
-    seed.mutate({ op: 'default', enabled: true });
     const p3 = seed.snapshot().defaultTagId;
     seed.close();
     let listener;

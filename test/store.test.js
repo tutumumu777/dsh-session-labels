@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyState, reduce, openStore } from '../lib/store.js';
+import { emptyState, reduce, openStore, presetState } from '../lib/store.js';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -12,6 +12,76 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
 const create = (state, name = '论文', color = '#0a84ff', extra = {}) => reduce(state, { op: 'create', name, color, ...extra }, () => name);
+test('a brand-new store seeds P0–P5 and enables P3 as the default', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'yxsl-'));
+  try {
+    const store = openStore(join(dir, 'labels.sqlite'));
+    try {
+      const state = store.snapshot();
+      assert.deepEqual(Array.from(state.tags, tag => [tag.name, tag.color]),
+        [['P0', '#CF222E'], ['P1', '#BC4C00'], ['P2', '#7C3AED'], ['P3', '#0969DA'], ['P4', '#6B7A1F'], ['P5', '#64748B']]);
+      assert.equal(new Set(state.tags.map(tag => tag.id)).size, 6);
+      assert.equal(state.multiEnabled, false);
+      assert.equal(state.defaultEnabled, true);
+      assert.equal(state.defaultTagId, state.tags.find(tag => tag.name === 'P3').id);
+      assert.deepEqual(state.assignments, {});
+      assert.equal(state.revision, 0);
+      // Keep stable preset ids across reopens and never duplicate them.
+      store.close();
+      const again = openStore(join(dir, 'labels.sqlite'));
+      try { assert.deepEqual(again.snapshot().tags, state.tags); }
+      finally { again.close(); }
+    } finally { try { store.close(); } catch {} }
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+test('an existing store keeps its tags and is not seeded', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'yxsl-'));
+  const path = join(dir, 'labels.sqlite');
+  try {
+    const db = new DatabaseSync(path);
+    db.exec('CREATE TABLE labels (id INTEGER PRIMARY KEY CHECK(id=1), value TEXT NOT NULL)');
+    db.prepare('INSERT INTO labels VALUES (1, ?)').run(JSON.stringify({
+      version: 1, revision: 7, tags: [{ id: 'mine', name: '我的标签', color: '#FF3B30' }], assignments: {}, appearance: 'tint',
+      defaultEnabled: false, defaultTagId: null
+    }));
+    db.close();
+    const store = openStore(path);
+    try {
+      const state = store.snapshot();
+      assert.deepEqual(Array.from(state.tags, tag => tag.name), ['我的标签']);
+      assert.equal(state.multiEnabled, false);
+      assert.equal(state.defaultEnabled, false);
+      assert.equal(state.defaultTagId, null);
+    } finally { store.close(); }
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+test('an existing empty store stays empty and keeps defaults off', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'yxsl-'));
+  const path = join(dir, 'labels.sqlite');
+  try {
+    const db = new DatabaseSync(path);
+    db.exec('CREATE TABLE labels (id INTEGER PRIMARY KEY CHECK(id=1), value TEXT NOT NULL)');
+    db.prepare('INSERT INTO labels VALUES (1, ?)').run(JSON.stringify(emptyState()));
+    db.close();
+    const store = openStore(path);
+    try {
+      const state = store.snapshot();
+      assert.deepEqual(state.tags, []);
+      assert.equal(state.multiEnabled, false);
+      assert.equal(state.defaultEnabled, false);
+      assert.equal(state.defaultTagId, null);
+      assert.equal(state.revision, 0);
+    } finally { store.close(); }
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+test('opening an empty seeded store preserves preset ids', () => {
+  const first = presetState();
+  assert.deepEqual(first.tags.map(tag => tag.id), ['preset-p0', 'preset-p1', 'preset-p2', 'preset-p3', 'preset-p4', 'preset-p5']);
+  assert.equal(first.defaultTagId, 'preset-p3');
+  assert.equal(first.multiEnabled, false);
+  assert.equal(first.tags[0].color, '#CF222E');
+  assert.notEqual(first.tags[0], presetState().tags[0]);
+});
 test('create normalizes color and applies tag atomically', () => {
   const before = emptyState(), next = create(before, '论文', '#0a84ff', { sessionId: 'session-1' });
   assert.deepEqual(next.tags, [{ id: '论文', name: '论文', color: '#0A84FF' }]);
@@ -27,6 +97,7 @@ test('reject duplicate names, hostile keys and CSS injections', () => {
 });
 test('multi-tag membership is idempotent and clear never deletes sessions', () => {
   let state = create(create(emptyState(), 'A'), 'B');
+  state = reduce(state, { op: 'multi', enabled: true });
   const command = { op: 'assign', sessionId: 's1', id: 'A', enabled: true };
   state = reduce(reduce(state, command), command);
   state = reduce(state, { ...command, id: 'B' });
@@ -37,6 +108,7 @@ test('multi-tag membership is idempotent and clear never deletes sessions', () =
 });
 test('prune removes only the named tag from the given sessions', () => {
   let state = create(create(emptyState(), 'A'), 'B');
+  state = reduce(state, { op: 'multi', enabled: true });
   state = reduce(state, { op: 'assign', sessionId: 's1', id: 'A', enabled: true });
   state = reduce(state, { op: 'assign', sessionId: 's1', id: 'B', enabled: true });
   state = reduce(state, { op: 'assign', sessionId: 's2', id: 'A', enabled: true });
@@ -56,6 +128,33 @@ test('rename preserves stable identity; deletion removes dangling assignments', 
   assert.equal(state.tags[0].name, 'B');
   assert.throws(() => reduce(state, { op: 'update', id: 'A', name: 'C', color: '#000000', expected: { name: 'A', color: '#ffffff' } }), /其他窗口/);
   assert.deepEqual(reduce(state, { op: 'remove', id: 'A' }).assignments, {});
+});
+test('single-tag mode replaces existing labels; multi-tag mode accumulates', () => {
+  assert.equal(emptyState().multiEnabled, false);
+  assert.equal(presetState().multiEnabled, false);
+  let state = reduce(create(create(create(create(emptyState(), 'A'), 'B'), 'C'), 'D'), { op: 'multi', enabled: true });
+  state = reduce(state, { op: 'assign', sessionId: 's1', id: 'A', enabled: true });
+  state = reduce(state, { op: 'assign', sessionId: 's1', id: 'B', enabled: true });
+  assert.deepEqual(state.assignments.s1, ['A', 'B']);
+  state = reduce(state, { op: 'multi', enabled: false });
+  assert.deepEqual(state.assignments.s1, ['A', 'B'], 'turning multi off does not rewrite existing assignments');
+  // 关闭多选后，给会话选择新标签会替换掉旧标签。
+  state = reduce(state, { op: 'assign', sessionId: 's1', id: 'B', enabled: true });
+  assert.deepEqual(state.assignments.s1, ['B']);
+  state = reduce(state, { op: 'assign', sessionId: 's1', id: 'A', enabled: true });
+  assert.deepEqual(state.assignments.s1, ['A']);
+  // 再点已选中的标签会取消该会话的标签。
+  assert.deepEqual(reduce(state, { op: 'assign', sessionId: 's1', id: 'A', enabled: false }).assignments, {});
+  // 从会话里新建标签并立即打标，同样遵守单标签替换。
+  state = reduce(state, { op: 'assign', sessionId: 's2', id: 'A', enabled: true });
+  state = reduce(state, { op: 'create', name: 'C2', color: '#0a84ff', sessionId: 's2' }, () => 'C2');
+  assert.deepEqual(state.assignments.s2, ['C2']);
+  // 打开多选后，新建并打标会保留原有标签。
+  state = reduce(state, { op: 'multi', enabled: true });
+  state = reduce(state, { op: 'assign', sessionId: 's3', id: 'A', enabled: true });
+  state = reduce(state, { op: 'create', name: 'D2', color: '#0a84ff', sessionId: 's3' }, () => 'D2');
+  assert.deepEqual(state.assignments.s3, ['A', 'D2']);
+  assert.throws(() => reduce(state, { op: 'multi', enabled: 'yes' }), /布尔值/);
 });
 test('combined appearance becomes background color once on open', () => {
   assert.equal(emptyState().appearance, 'tint');
@@ -277,6 +376,7 @@ test('opening an old store adds default fields once and drops stale targets', ()
     const store = openStore(path);
     try {
       const state = store.snapshot();
+      assert.equal(state.multiEnabled, false);
       assert.equal(state.defaultEnabled, false);
       assert.equal(state.defaultTagId, null);
     } finally { store.close(); }

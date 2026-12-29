@@ -6,11 +6,12 @@ import vm from 'node:vm';
 const NS = 'dsh-session-labels';
 function harness() {
   const slots = [], menus = [], effects = [], disposed = [], requests = [], opened = [];
-  const state = { revision: 0, tags: [{ id: 'red', name: '论文', color: '#FF3B30' }], assignments: {}, appearance: 'tint' };
+  const state = { revision: 0, tags: [{ id: 'red', name: '论文', color: '#FF3B30' }, { id: 'blue', name: '重要', color: '#0969DA' }], assignments: {}, appearance: 'tint', multiEnabled: false };
   let active = null, reads = 0, focused = 0;
   const React = {
     createElement: (type, props, ...children) => ({ type, props, children }),
     useSyncExternalStore: (_subscribe, getSnapshot) => getSnapshot(),
+    useRef: value => ({ current: value }),
     useEffect() {},
     useId: () => ':r0:',
   };
@@ -21,16 +22,31 @@ function harness() {
     register(contribution) { menus.push(contribution); return () => disposed.push(contribution.target); },
   };
   let plugin;
+  const docListeners = {};
+  const doc = { body: {}, querySelectorAll: () => [], activeElement: null,
+    addEventListener(type, fn, capture) { docListeners[type] = { fn, capture }; },
+    removeEventListener(type, fn, capture) {
+      assert.equal(capture === true, docListeners[type]?.capture === true, 'listener removal matches capture');
+      assert.equal(fn, docListeners[type]?.fn, 'listener removal uses the registered callback');
+      delete docListeners[type];
+    } };
   vm.runInNewContext(readFileSync(new URL('../client.js', import.meta.url), 'utf8'), {
-    window: { __ModuleLoader__: { load(spec) { plugin = spec.factory(name => name === 'react' ? React : { createPortal: (child, host) => ({ child, host }) }); } } },
-    document: { body: {} },
+    window: { innerWidth: 1600, innerHeight: 1000,
+      __ModuleLoader__: { load(spec) { plugin = spec.factory(name => name === 'react' ? React : { createPortal: (child, host) => ({ child, host }) }); } } },
+    document: doc,
     sessionStorage: { getItem: () => null },
     fetch: async (_url, options) => {
       const command = options.body && JSON.parse(options.body);
       if (command) {
         requests.push(command);
         state.revision++;
-        if (command.op === 'assign') state.assignments[command.sessionId] = command.enabled ? [command.id] : [];
+        if (command.op === 'assign') {
+          const current = state.assignments[command.sessionId] || [];
+          state.assignments[command.sessionId] = command.enabled
+            ? (state.multiEnabled === true ? [...new Set([...current, command.id])] : [command.id])
+            : current.filter(id => id !== command.id);
+        }
+        if (command.op === 'multi') state.multiEnabled = command.enabled;
         if (command.op === 'clear') state.assignments[command.sessionId] = [];
       }
       return { ok: true, json: async () => structuredClone(state) };
@@ -47,9 +63,10 @@ function harness() {
   // The final effect owns the browser DOM/polling; menu lifetimes need no DOM.
   const cleanups = effects.slice(0, -1).map(effect => effect());
   const direct = menus.find(menu => menu.target === NS), session = menus.find(menu => menu.target === 'session');
+  const tagMenu = slots.find(slot => slot.name === 'contextMenu.content' && slot.key === NS);
   const load = () => {
-    direct.observe()[0].set(structuredClone(state));
-    const ui = direct.observe()[1];
+    session.observe()[0].set(structuredClone(state));
+    const ui = session.observe()[1];
     ui.set({ ...ui.getSnapshot(), loading: false });
   };
   const button = slots.find(slot => slot.name === 'sidebar.workspaces.session.row.action');
@@ -60,8 +77,10 @@ function harness() {
     currentTarget: { focus(options) { assert.equal(options.preventScroll, true); focused++; },
       getBoundingClientRect: () => ({ left: 120, bottom: 240 }) },
   });
-  return { slots, direct, session, button, target, render, event, requests, opened, contextMenus, load,
-    state, cleanups, disposed, get reads() { return reads; }, get focused() { return focused; } };
+  return { slots, direct, session, tagMenu, button, target, render, event, requests, opened, contextMenus, load,
+    get document() { return doc; },
+    get listeners() { return docListeners; },
+    state, cleanups, disposed, get plugin() { return plugin; }, get reads() { return reads; }, get focused() { return focused; } };
 }
 
 test('hover tag button follows Pin at order 300 and uses native compact geometry', () => {
@@ -78,7 +97,7 @@ test('hover tag button follows Pin at order 300 and uses native compact geometry
   assert.match(text, /\.yxsl-row-action\{[^}]*width:24px;height:24px;margin:-4px/);
 });
 
-test('button captures its own session and opens a flat shared popup without row activation', () => {
+test('button captures its own session and opens the plugin-owned popup without row activation', () => {
   const app = harness(), button = app.render();
   button.props.onPointerDown(app.event());
   button.props.onDoubleClick(app.event());
@@ -88,46 +107,137 @@ test('button captures its own session and opens a flat shared popup without row 
   assert.deepEqual(JSON.parse(JSON.stringify(app.opened)), [{ target: { kind: NS, value: app.target }, point: { x: 120, y: 240 } }]);
   assert.equal(app.render().props['aria-expanded'], true);
   app.load();
-  const actions = app.direct.resolve(app.target);
-  assert.deepEqual(Array.from(actions, action => action.id), ['red', 'create']);
-  assert.equal(actions.some(action => action.children), false);
+  // The native menu has no selectable actions; the tag panel is the content slot.
+  assert.deepEqual(Array.from(app.direct.resolve(app.target)), []);
+  assert.ok(app.tagMenu, 'keyed tag panel is registered for the plugin target');
   app.contextMenus.close();
   assert.equal(app.render().props['aria-expanded'], false);
 });
 
-test('hover and right-click share live membership, create, and clear actions', async () => {
+test('tag panel toggles multiple labels without dismissing the menu', async () => {
   const app = harness();
-  const directActions = () => app.direct.resolve(app.target);
-  const contextActions = () => app.session.resolve(app.target)[0].children;
-  assert.deepEqual(Array.from(directActions(), action => action.id), Array.from(contextActions(), action => action.id));
-  assert.equal(directActions()[0].disabled, true); // initial data still loading
   app.load();
-  await directActions()[0].run();
+  let dismissed = 0;
+  const renderPanel = () => app.tagMenu.component({ target: { kind: NS, value: app.target }, dismiss: () => { dismissed++; } });
+  const buttons = node => node.children.flat(Infinity).filter(child => child?.type === 'button');
+  const panel = renderPanel();
+  assert.equal(panel.props.className.includes('yxsl-tagmenu'), true);
+  const [tagButton] = buttons(panel);
+  assert.equal(tagButton.props.role, 'menuitemcheckbox');
+  assert.equal(tagButton.props.className, 'yxsl-tagmenuitem');
+  assert.equal(tagButton.props['aria-checked'], false);
+  await tagButton.props.onClick();
   assert.deepEqual(app.requests[0], { op: 'assign', sessionId: 'session-target', id: 'red', enabled: true });
-  assert.equal(directActions()[0].label, '✓  论文');
-  assert.equal(contextActions()[0].label, '✓  论文');
-  assert.equal(directActions().find(action => action.id === 'create').disabled, false);
-  await contextActions()[0].run();
+  assert.equal(dismissed, 0, 'toggling a label must not dismiss the tag menu');
+  const checked = buttons(renderPanel())[0];
+  assert.equal(checked.props['aria-label'], '论文');
+  assert.equal(checked.props['aria-checked'], true);
+  await checked.props.onClick();
   assert.equal(app.requests[1].enabled, false);
-  await directActions()[0].run();
-  await directActions().find(action => action.id === 'clear').run();
+  assert.equal(dismissed, 0);
+  assert.equal(buttons(renderPanel()).some(button => button.props['aria-label'] === '清除此会话标签'), false);
+  app.state.assignments['session-target'] = ['red'];
+  app.load();
+  const clearWhenTagged = buttons(renderPanel()).find(button => button.props['aria-label'] === '清除此会话标签');
+  assert.ok(clearWhenTagged, 'clear control follows the tag list when the session is tagged');
+  await clearWhenTagged.props.onClick();
   assert.deepEqual(app.requests.at(-1), { op: 'clear', sessionId: 'session-target' });
-  assert.equal(directActions().some(action => action.id === 'clear'), false);
+  assert.equal(buttons(renderPanel()).some(button => button.props['aria-label'] === '清除此会话标签'), false);
+  assert.equal(clearWhenTagged.props.role, 'menuitem', 'clear is an action, not a checkable tag');
+  assert.equal(clearWhenTagged.props['aria-checked'], undefined);
 });
 
-test('new-tag action closes popup, preserves target, and both providers dispose on unload', () => {
+test('new-tag action closes popup, preserves target, and providers dispose on unload', () => {
   const app = harness();
   app.render().props.onClick(app.event());
-  app.direct.resolve(app.target).find(action => action.id === 'create').run();
+  app.load();
+  const panel = app.tagMenu.component({ target: { kind: NS, value: app.target }, dismiss() {} });
+  const create = panel.children.flat(Infinity).find(child => child?.type === 'button' && child.children.some(grandchild => grandchild?.props?.className === 'yxsl-tagmenulabel' && grandchild.children?.[0] === '新建标签…'));
+  create.props.onClick();
   assert.equal(app.render().props['aria-expanded'], false);
   const overlay = app.slots.find(slot => slot.name === 'shell.overlay');
   const modal = overlay.component().children[0].child.props.modal;
   assert.equal(modal.kind, 'create');
   assert.equal(modal.sessionId, app.target.sessionId);
   assert.equal(app.session.resolve(app.target)[0].afterContent, true);
-  assert.equal(app.direct.observe()[0], app.session.observe()[0]);
   for (const cleanup of app.cleanups) cleanup();
   assert.deepEqual(app.disposed.sort(), [NS, 'session'].sort());
+});
+
+test('mouse outside the tag panel schedules a close; pointer input inside cancels it', () => {
+  let plugin;
+  vm.runInNewContext(readFileSync(new URL('../client.js', import.meta.url), 'utf8'), {
+    window: { __ModuleLoader__: { load(spec) { plugin = spec.factory(() => ({})); } } },
+  });
+  const { autoDismissOnMouseLeave } = plugin;
+  const surfaceListeners = {}, docListeners = {}, rootListeners = {};
+  const record = listeners => ({
+    addEventListener(type, fn, options) { listeners[type] = { fn, capture: options === true }; },
+    removeEventListener(type, fn, options) {
+      assert.equal(options === true, listeners[type]?.capture === true, 'removal matches the capture flag');
+      delete listeners[type];
+    },
+  });
+  const card = { id: 'card' }, outside = { id: 'outside' };
+  const surface = { ...record(surfaceListeners), contains: node => node === card };
+  const document = { ...record(docListeners), documentElement: record(rootListeners) };
+  const pending = new Map();
+  let nextTimer = 0;
+  let disposed = 0;
+  const timers = { set(fn) { pending.set(++nextTimer, fn); return nextTimer; }, clear(id) { pending.delete(id); } };
+  const stop = autoDismissOnMouseLeave(surface, () => { disposed++; }, {
+    delay: 200, timers, document,
+  });
+  assert.equal(docListeners.pointermove.capture, true, 'document pointer moves are observed before other handlers can stop them');
+  docListeners.pointermove.fn({ pointerType: 'mouse', target: outside });
+  assert.equal(pending.size, 1);
+  docListeners.pointermove.fn({ pointerType: 'mouse', target: card });
+  assert.equal(pending.size, 0, 'returning to the card cancels the pending dismissal');
+  assert.equal(disposed, 0, 'returning to the card cancels the pending dismissal');
+  docListeners.pointermove.fn({ pointerType: 'touch', target: outside });
+  assert.equal(pending.size, 0, 'touch and pen movement do not close the panel');
+  docListeners.pointermove.fn({ pointerType: 'mouse', target: outside });
+  assert.equal(pending.size, 1);
+  surfaceListeners.pointerdown.fn({ pointerType: 'touch', target: card });
+  assert.equal(pending.size, 0, 'any pointer interaction inside the card cancels a pending close');
+  surfaceListeners.pointerleave.fn({ pointerType: 'mouse' });
+  assert.equal(pending.size, 1, 'leaving the card itself starts the close timer even without a later move');
+  surfaceListeners.pointerenter.fn({ target: card });
+  assert.equal(pending.size, 0, 're-entering the card cancels it');
+  rootListeners.pointerleave.fn({ pointerType: 'mouse' });
+  assert.equal(pending.size, 1, 'leaving the window also closes the panel');
+  rootListeners.pointerleave.fn({ pointerType: 'touch' });
+  assert.equal(pending.size, 1, 'touch leave is ignored');
+  docListeners.pointermove.fn({ pointerType: 'mouse', target: outside });
+  assert.equal(pending.size, 1, 'a second outside move keeps the existing timer');
+  assert.equal(rootListeners.pointerleave.capture, true);
+  [...pending.values()][0]();
+  assert.equal(disposed, 1);
+  stop();
+  assert.deepEqual([Object.keys(surfaceListeners), Object.keys(docListeners), Object.keys(rootListeners)], [[], [], []]);
+});
+
+test('Tab moves focus inside the tag panel instead of toggling the row', () => {
+  let plugin;
+  vm.runInNewContext(readFileSync(new URL('../client.js', import.meta.url), 'utf8'), {
+    window: { __ModuleLoader__: { load(spec) { plugin = spec.factory(() => ({})); } } },
+  });
+  const { handleTagMenuTab } = plugin;
+  const focused = [];
+  const make = id => ({ id, focus() { focused.push(this.id); } });
+  const rows = [make('tag-1'), make('tag-2'), make('create')];
+  const root = { querySelectorAll: () => rows };
+  const document = { activeElement: rows[0] };
+  const event = { key: 'Tab', shiftKey: false, preventDefault() { this.prevented = true; }, stopPropagation() { this.stopped = true; } };
+  assert.equal(handleTagMenuTab(event, root, document), true);
+  assert.equal(event.prevented, true);
+  assert.equal(event.stopped, true);
+  assert.equal(focused.at(-1), 'tag-2');
+  document.activeElement = rows[0];
+  handleTagMenuTab({ ...event, shiftKey: true, preventDefault() {}, stopPropagation() {} }, root, document);
+  assert.equal(focused.at(-1), 'create', 'Shift+Tab wraps to the last action');
+  assert.equal(handleTagMenuTab({ key: 'ArrowDown' }, root, document), false, 'other keys stay with the native menu');
+  assert.equal(handleTagMenuTab({ key: 'Tab', shiftKey: false, preventDefault() {}, stopPropagation() {} }, { querySelectorAll: () => [] }, document), false, 'nothing to focus leaves the event alone');
 });
 
 test('session menu adds a top-level clear action only when the session is tagged', async () => {
@@ -147,15 +257,182 @@ test('session menu adds a top-level clear action only when the session is tagged
   assert.equal(app.session.resolve(app.target).some(action => action.id === 'clear'), false);
 });
 
-test('clear actions share a registered horizontal strike-through tag icon', () => {
+test('session menu 标签 row is a native submenu with tag toggles, create, and clear actions', async () => {
+  const app = harness();
+  app.load();
+  const actions = app.session.resolve(app.target);
+  const tags = actions.find(action => action.id === 'tags');
+  assert.equal(tags.label, '标签');
+  assert.equal(tags.afterContent, true);
+  assert.equal(tags.run, undefined, 'the row has no click-to-open custom panel anymore');
+  assert.deepEqual(Array.from(tags.children, child => child.label), ['论文', '重要', '新建标签…']);
+  const [paper] = tags.children;
+  assert.equal(paper.icon.key, `${NS}.color`);
+  assert.equal(paper.icon.src, '#FF3B30');
+  await paper.run();
+  assert.deepEqual(app.requests.at(-1), { op: 'assign', sessionId: 'session-target', id: 'red', enabled: true });
+  const next = app.session.resolve(app.target).find(action => action.id === 'tags');
+  assert.deepEqual(Array.from(next.children, child => child.label), ['✓  论文', '重要', '新建标签…', '清除此会话标签']);
+  await next.children[0].run();
+  assert.deepEqual(app.requests.at(-1), { op: 'assign', sessionId: 'session-target', id: 'red', enabled: false });
+  const cleared = app.session.resolve(app.target).find(action => action.id === 'tags');
+  assert.deepEqual(Array.from(cleared.children, child => child.label), ['论文', '重要', '新建标签…']);
+  app.state.assignments['session-target'] = ['red'];
+  app.load();
+  const tagged = app.session.resolve(app.target).find(action => action.id === 'tags');
+  assert.deepEqual(Array.from(tagged.children, child => child.label), ['✓  论文', '重要', '新建标签…', '清除此会话标签']);
+  const create = tagged.children.find(child => child.label === '新建标签…');
+  assert.deepEqual(JSON.parse(JSON.stringify(create.icon)), { key: `${NS}.plus` },
+    'the create row uses the same icon column as the tag icons');
+  assert.ok(app.slots.some(slot => slot.name === 'contextMenu.icon' && slot.key === `${NS}.plus`),
+    'the plus icon is registered for the create row');
+  create.run();
+  assert.equal(app.contextMenus.active.getSnapshot(), null, 'creating opens the modal after closing the native menu');
+  const overlay = app.slots.find(slot => slot.name === 'shell.overlay');
+  assert.equal(overlay.component().children[0].child.props.modal.kind, 'create');
+});
+
+test('tag submenu rows stay enabled while a tag write is pending', () => {
+  const app = harness();
+  app.load();
+  const ui = app.session.observe()[1];
+  ui.set({ ...ui.getSnapshot(), pending: true });
+  const actions = app.session.resolve(app.target);
+  const tags = actions.find(action => action.id === 'tags');
+  for (const child of tags.children.filter(child => child.id.startsWith('tag-'))) {
+    assert.notEqual(child.disabled, true,
+      'a pending write must not disable the clicked tag row, or the native menu loses focus and collapses the submenu');
+  }
+  assert.equal(tags.children.find(child => child.id === 'create').disabled, true,
+    'creating is still disabled while a write is pending');
+});
+
+test('tag submenu clicks toggle labels without letting the native menu dismiss', async () => {
+  const app = harness();
+  app.load();
+  app.contextMenus.open({ kind: 'session', value: app.target }, { x: 0, y: 0 });
+  const labelsFor = (assigned, withClear) => [
+    ...app.state.tags.map(tag => `${assigned.includes(tag.id) ? '✓  ' : ''}${tag.name}`),
+    '新建标签…',
+    ...(withClear ? ['清除此会话标签'] : []),
+  ];
+  const makeDom = labels => {
+    const buttons = labels.map(label => ({
+      textContent: label, getAttribute: () => null, hasAttribute: () => false, focus() { this.focused = true; },
+    }));
+    const panel = {
+      hasAttribute: () => false,
+      closest: () => null,
+      querySelectorAll: () => buttons,
+      querySelector: () => buttons[0],
+    };
+    for (const button of buttons) {
+      button.closest = selector => selector === 'button[role="menuitem"]' ? button : selector === '[role="menu"]' ? panel : null;
+    }
+    const card = { contains: node => node === parent, querySelectorAll: () => [parent] };
+    const parent = {
+      textContent: '标签', getAttribute: () => null,
+      closest: selector => selector === '[data-context-menu]' ? card : null,
+    };
+    app.document.querySelectorAll = () => [parent];
+    const click = index => {
+      const event = { target: buttons[index], preventDefault() { this.prevented = true; }, stopPropagation() { this.stopped = true; } };
+      app.listeners.click.fn(event);
+      return event;
+    };
+    return { buttons, click };
+  };
+  const current = () => {
+    const assigned = app.state.assignments['session-target'] || [];
+    return makeDom(labelsFor(assigned, assigned.length > 0));
+  };
+  let dom = current();
+  let event = dom.click(0);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(event.prevented, true, 'the tag row click is intercepted at the document capture phase');
+  assert.equal(event.stopped, true, 'React never sees the click that would select and dismiss the native menu');
+  assert.deepEqual(app.requests.at(-1), { op: 'assign', sessionId: 'session-target', id: 'red', enabled: true });
+  assert.equal(app.contextMenus.active.getSnapshot().kind, 'session', 'the top-level session menu stays open');
+  dom = current();
+  event = dom.click(0);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.deepEqual(app.requests.at(-1), { op: 'assign', sessionId: 'session-target', id: 'red', enabled: false });
+  dom = current();
+  event = dom.click(0);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.deepEqual(app.requests.at(-1), { op: 'assign', sessionId: 'session-target', id: 'red', enabled: true },
+    'each click toggles from the latest saved state');
+  dom = current();
+  const create = dom.click(2);
+  assert.equal(create.prevented, undefined, '新建标签… keeps the native action and its dismissal');
+  const clear = dom.click(3);
+  assert.equal(clear.prevented, true, 'the submenu clear row is intercepted like a tag row');
+  assert.equal(clear.stopped, true);
+  assert.equal(dom.buttons[0].focused, true, 'focus stays on a remaining submenu row before the clear row unmounts');
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.deepEqual(app.requests.at(-1), { op: 'clear', sessionId: 'session-target' });
+  assert.equal(app.contextMenus.active.getSnapshot().kind, 'session', 'clearing tags keeps the menu and submenu open');
+  const foreign = makeDom(['别的标签', '新建标签…']);
+  assert.equal(foreign.click(0).prevented, undefined, 'a foreign 标签 submenu is not intercepted');
+});
+
+test('tag submenu intent requires an exact snapshot of our own rows', () => {
+  let plugin;
+  vm.runInNewContext(readFileSync(new URL('../client.js', import.meta.url), 'utf8'), {
+    window: { __ModuleLoader__: { load(spec) { plugin = spec.factory(() => ({})); } } },
+  });
+  const { tagSubmenuIntent } = plugin;
+  const state = { tags: [{ id: 'red', name: '论文' }, { id: 'blue', name: '重要' }], assignments: { s1: ['red'] } };
+  const ok = tagSubmenuIntent({ index: 0, labels: ['✓  论文', '重要', '新建标签…', '清除此会话标签'] }, state, 's1');
+  assert.deepEqual(JSON.parse(JSON.stringify(ok)), { kind: 'tag', id: 'red', name: '论文' });
+  assert.deepEqual(JSON.parse(JSON.stringify(tagSubmenuIntent({ index: 3, labels: ['✓  论文', '重要', '新建标签…', '清除此会话标签'] }, state, 's1'))), { kind: 'clear' });
+  assert.equal(tagSubmenuIntent({ index: 3, labels: ['✓  论文', '重要', '新建标签…'] }, state, 's1'), null,
+    'a clear row without a matching snapshot is not intercepted');
+  assert.equal(tagSubmenuIntent({ index: 0, labels: ['论文', '重要', '新建标签…', '清除此会话标签'] }, state, 's1'), null,
+    'check marks are part of the snapshot');
+  assert.equal(tagSubmenuIntent({ index: 2, labels: ['✓  论文', '重要', '新建标签…', '清除此会话标签'] }, state, 's1'), null,
+    'the create row stays native');
+  assert.equal(tagSubmenuIntent({ index: 1, labels: ['✓  论文', '新建标签…', '清除此会话标签'] }, state, 's1'), null,
+    'a missing or reordered row refuses the interception');
+  assert.equal(tagSubmenuIntent({ index: 1, labels: ['✓  论文', '其他', '新建标签…', '清除此会话标签'] }, state, 's1'), null);
+  assert.equal(tagSubmenuIntent({ index: 0, labels: ['论文', '重要', '新建标签…'] }, state, 's1'), null,
+    'a submenu without the native check prefix is not ours');
+});
+
+test('tag submenu click detection ignores context menu parents and back rows', () => {
+  let plugin;
+  vm.runInNewContext(readFileSync(new URL('../client.js', import.meta.url), 'utf8'), {
+    window: { __ModuleLoader__: { load(spec) { plugin = spec.factory(() => ({})); } } },
+  });
+  const { tagSubmenuClick } = plugin;
+  const make = (panelHasContext, back) => {
+    const button = {
+      textContent: '论文', getAttribute: () => null,
+      hasAttribute: name => back && name === 'data-menu-back',
+      closest: selector => selector === 'button[role="menuitem"]' ? button : selector === '[role="menu"]' ? panel : null,
+    };
+    const panel = { hasAttribute: name => panelHasContext && name === 'data-context-menu', querySelectorAll: () => [button] };
+    return { target: button };
+  };
+  const doc = { querySelectorAll: () => [] };
+  assert.equal(tagSubmenuClick(doc, make(true, false)), null, 'the top-level context menu is not a submenu');
+  assert.equal(tagSubmenuClick(doc, make(false, true)), null, 'the single-panel back row is not a label row');
+  assert.equal(tagSubmenuClick(doc, { target: { closest: () => null } }), null);
+});
+
+test('tag panel width stays fixed for the left-click popup', () => {
+  const css = readFileSync(new URL('../client.js', import.meta.url), 'utf8');
+  assert.match(css, /\.yxsl-tagmenu\{[^}]*width:240px/);
+});
+
+test('session clear action uses a registered horizontal strike-through tag icon', () => {
   const app = harness();
   app.state.assignments['session-target'] = ['red'];
   app.load();
-  const direct = app.direct.resolve(app.target).find(action => action.id === 'clear');
   const topLevel = app.session.resolve(app.target).find(action => action.id === 'clear');
-  assert.deepEqual(JSON.parse(JSON.stringify(direct.icon)), JSON.parse(JSON.stringify(topLevel.icon)));
   const icon = app.slots.find(slot => slot.name === 'contextMenu.icon' && slot.key === `${NS}.clear`);
   assert.ok(icon, 'strike-through tag icon is registered under the action key');
+  assert.deepEqual(JSON.parse(JSON.stringify(topLevel.icon)), { key: `${NS}.clear` });
   const tree = icon.component({ size: 16, color: 'currentColor' });
   assert.equal(tree.type, 'svg');
   assert.equal(tree.props.viewBox, '0 0 24 24');
@@ -182,11 +459,19 @@ test('settings offers a default-label switch and tag selector', async () => {
     for (const child of [node.children].flat(Infinity)) walk(child);
   };
   walk(settings.component({}));
-  const toggle = nodes.find(node => node.type === 'input' && node.props?.type === 'checkbox');
+  const multi = nodes.find(node => node.type === 'input' && node.props?.type === 'checkbox'
+    && node.props?.['aria-label'] === '允许同一会话使用多个标签');
+  assert.ok(multi, 'multi-tag switch is rendered');
+  assert.equal(multi.props.checked, false);
+  await multi.props.onChange({ target: { checked: true } });
+  assert.deepEqual(app.requests[0], { op: 'multi', enabled: true });
+
+  const toggle = nodes.find(node => node.type === 'input' && node.props?.type === 'checkbox'
+    && node.props?.['aria-label'] === '新建会话时自动打上默认标签');
   assert.ok(toggle, 'default-label switch is rendered');
   assert.equal(toggle.props.checked, false);
   await toggle.props.onChange({ target: { checked: true } });
-  assert.deepEqual(app.requests[0], { op: 'default', enabled: true });
+  assert.deepEqual(app.requests[1], { op: 'default', enabled: true });
 
   const select = nodes.find(node => node.type === 'select' && node.props?.['aria-label'] === '新会话默认标签');
   assert.ok(select, 'default-label selector is rendered');
@@ -194,7 +479,7 @@ test('settings offers a default-label switch and tag selector', async () => {
   app.state.defaultEnabled = true;
   app.load();
   await select.props.onChange({ target: { value: 'red' } });
-  assert.deepEqual(app.requests[1], { op: 'default', tagId: 'red' });
+  assert.deepEqual(app.requests[2], { op: 'default', tagId: 'red' });
 });
 
 test('settings offers a per-tag cleanup for deleted and archived associations', async () => {
