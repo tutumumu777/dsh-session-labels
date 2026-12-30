@@ -2,6 +2,15 @@
 
 版本号与 `package.json`、Git 标签 `<插件名>@<版本>` 对齐。
 
+## 2026-12-30
+
+### @tutumumu777/dsh-session-labels 0.3.0
+
+- 设置页、菜单、提示和对话框跟随 DSH 的语言设置：注册中文／英文词典并通过 DSH Client locale 服务切换；设置页等 slot 与原生右键菜单在切换语言后即时刷新。插件元数据新增 `locale/zh.json`、`locale/en.json`，插件页标题和说明随语言显示。Host 校验错误新增稳定的错误码，Client 按当前语言显示；旧 Host 的原始消息仍可回退显示。
+- 设置页底部新增「恢复初始配置」：先显示清除范围，再要求二次确认；确认后清除本插件的全部标签、会话关联和设置，恢复首次安装状态（预置 P0–P5、字体色彩、单标签、新会话默认 P3），revision 递增以使所有窗口刷新。会话本身不会被删除。
+- `screenshots.json` 与 `docs/` 截图改用新的设置页、悬浮标签面板与右键原生二级菜单截图（用户提供的图 2–图 4）。
+- README 精简为双语（`README.md`、`README.en.md`），顶部提供语言切换按钮；`package.json`、`locale/zh.json`、`locale/en.json` 的简介改用新的功能描述。
+- 49 项单元/回归测试通过；语言切换与恢复初始配置的真实桌面验证由用户自行进行，Windows 桌面尚未实测。
 ## 2026-12-23
 
 ### @tutumumu777/dsh-session-labels 0.2.4

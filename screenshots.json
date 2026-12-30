@@ -1,7 +1,7 @@
 {
   "screenshots": [
+    "docs/settings.png",
     "docs/hover-action.png",
-    "docs/context-menu.png",
-    "docs/view-options.png"
+    "docs/context-menu.png"
   ]
 }

@@ -8,12 +8,18 @@ function harness() {
   const slots = [], menus = [], effects = [], disposed = [], requests = [], opened = [];
   const state = { revision: 0, tags: [{ id: 'red', name: '论文', color: '#FF3B30' }, { id: 'blue', name: '重要', color: '#0969DA' }], assignments: {}, appearance: 'tint', multiEnabled: false };
   let active = null, reads = 0, focused = 0;
+  const cells = []; let cursor = 0;
   const React = {
     createElement: (type, props, ...children) => ({ type, props, children }),
     useSyncExternalStore: (_subscribe, getSnapshot) => getSnapshot(),
     useRef: value => ({ current: value }),
     useEffect() {},
     useId: () => ':r0:',
+    useState(initial) {
+      const i = cursor++;
+      if (!(i in cells)) cells[i] = initial;
+      return [cells[i], next => { cells[i] = typeof next === 'function' ? next(cells[i]) : next; }];
+    },
   };
   const contextMenus = {
     active: { getSnapshot: () => active, subscribe: () => () => {} },
@@ -78,6 +84,7 @@ function harness() {
       getBoundingClientRect: () => ({ left: 120, bottom: 240 }) },
   });
   return { slots, direct, session, tagMenu, button, target, render, event, requests, opened, contextMenus, load,
+    resetCursor: () => { cursor = 0; },
     get document() { return doc; },
     get listeners() { return docListeners; },
     state, cleanups, disposed, get plugin() { return plugin; }, get reads() { return reads; }, get focused() { return focused; } };
@@ -509,4 +516,77 @@ test('settings offers a per-tag cleanup for deleted and archived associations', 
   assert.equal(enabled.props.disabled, false);
   await enabled.props.onClick();
   assert.deepEqual(app.requests.at(-1), { op: 'prune', id: 'red' });
+});
+
+test('plugin registers zh/en dictionaries and follows locale switches', () => {
+  const app = harness();
+  // harness() has no ctx.locale, so the fallback locale is zh.
+  let plugin;
+  const slots = [], menus = [];
+  const subscribers = new Set();
+  const localeSnapshot = { active: 'en', revision: 0, locales: [] };
+  vm.runInNewContext(readFileSync(new URL('../client.js', import.meta.url), 'utf8'), {
+    window: { __ModuleLoader__: { load: spec => { plugin = spec.factory(() => ({
+      createElement: (type, props, ...children) => ({ type, props, children }),
+      useSyncExternalStore: (_s, getSnapshot) => getSnapshot(),
+      useRef: v => ({ current: v }), useEffect() {}, useId: () => ':r0:', useState: v => [v, () => {}],
+    })); } } },
+    document: { body: {}, querySelectorAll: () => [], addEventListener() {}, removeEventListener() {} },
+    sessionStorage: { getItem: () => null }, fetch: async () => ({ ok: true, json: async () => structuredClone(app.state) }),
+  });
+  const dictionaries = [];
+  const effects = [];
+  plugin.apply({
+    slots: { inject(name, factory) { if (name !== 'sidebar.workspaces') factory(); }, register(spec) { slots.push(spec); return () => {}; } },
+    contextMenus: { active: { getSnapshot: () => null, subscribe: () => () => {} }, register() { return () => {}; }, close() {}, notify() {} },
+    effect(fn) { effects.push(fn); },
+    locale: {
+      getSnapshot: () => localeSnapshot,
+      subscribe(fn) { subscribers.add(fn); return () => subscribers.delete(fn); },
+      register(ns, dicts) { dictionaries.push([ns, dicts]); return () => {}; },
+    },
+  });
+  for (const effect of effects.slice(0, -1)) effect();
+  const settings = slots.find(slot => slot.name === 'settings.section');
+  assert.equal(typeof settings.label, 'function');
+  assert.equal(settings.label(), 'Session labels');
+  assert.equal(dictionaries.length, 1);
+  assert.equal(dictionaries[0][0], 'dsh-session-labels');
+  assert.ok(dictionaries[0][1].zh['settings.multi'] && dictionaries[0][1].en['settings.multi']);
+  localeSnapshot.active = 'zh'; localeSnapshot.revision = 1; for (const fn of subscribers) fn();
+  assert.equal(settings.label(), '会话标签');
+});
+
+test('restore defaults requires two confirmations and sends a reset command', async () => {
+  const app = harness();
+  app.load();
+  const settings = app.slots.find(slot => slot.name === 'settings.section');
+  const walk = node => {
+    if (!node || typeof node !== 'object') return [];
+    return [node, ...[node.children].flat(Infinity).flatMap(walk)];
+  };
+  app.resetCursor();
+  const button = walk(settings.component({})).find(node => node.type === 'button'
+    && node.props?.className === 'yxsl-btn yxsl-danger' && node.children?.[0] === '恢复初始配置');
+  assert.ok(button, 'restore button is rendered');
+  app.resetCursor();
+  button.props.onClick();
+  const overlay = app.slots.find(slot => slot.name === 'shell.overlay');
+  const portal = overlay.component().children[0];
+  assert.equal(portal.child.props.modal.kind, 'reset');
+  app.resetCursor();
+  const modal = portal.child.type({ modal: portal.child.props.modal });
+  let buttons = walk(modal).filter(node => node.type === 'button');
+  assert.ok(buttons.some(node => node.children?.[0] === '继续'), 'first confirmation step is shown');
+  const continueButton = buttons.find(node => node.children?.[0] === '继续');
+  continueButton.props.onClick();
+  assert.equal(app.requests.length, 0, 'first confirmation never writes');
+  // Re-render: the next stage shows the destructive confirm button.
+  app.resetCursor();
+  const modal2 = portal.child.type({ modal: portal.child.props.modal });
+  buttons = walk(modal2).filter(node => node.type === 'button');
+  const confirm = buttons.find(node => node.children?.[0] === '确认重置');
+  assert.ok(confirm, 'second confirmation step is shown');
+  await confirm.props.onClick();
+  assert.deepEqual(app.requests.at(-1), { op: 'reset' });
 });

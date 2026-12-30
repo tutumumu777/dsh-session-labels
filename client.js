@@ -6,8 +6,236 @@ window.__ModuleLoader__.load({
     const h = React.createElement;
     const NS = 'dsh-session-labels';
     const COLORS = ['#FF3B30', '#FF9500', '#C8960A', '#34C759', '#32ADE6', '#007AFF', '#AF52DE', '#FF2D55', '#A2845E', '#6E6E73'];
-    const COLOR_NAMES = ['红色', '橙色', '黄色', '绿色', '青色', '蓝色', '紫色', '粉色', '棕色', '灰色'];
+    const COLOR_KEYS = ['red', 'orange', 'yellow', 'green', 'cyan', 'blue', 'purple', 'pink', 'brown', 'gray'];
+    const MESSAGES = {
+      zh: {
+        'section.label': '会话标签',
+        'submenu.label': '标签',
+        'submenu.create': '新建标签…',
+        'submenu.clear': '清除此会话标签',
+        'notify.error': '会话标签：{message}',
+        'notify.noOpenSession': '当前版本不能从设置跳转到会话',
+        'notify.openSessionFailed': '无法打开会话：{error}',
+        'color.red': '红色', 'color.orange': '橙色', 'color.yellow': '黄色', 'color.green': '绿色', 'color.cyan': '青色',
+        'color.blue': '蓝色', 'color.purple': '紫色', 'color.pink': '粉色', 'color.brown': '棕色', 'color.gray': '灰色',
+        'palette.aria': '标签颜色',
+        'editor.name': '标签名称',
+        'editor.placeholder': '例如：论文、待整理、重要',
+        'editor.customColor': '自定颜色',
+        'editor.currentCustomColor': '当前自定颜色',
+        'editor.preview': '标签预览',
+        'editor.cancel': '取消',
+        'editor.saving': '保存中…',
+        'editor.createAndTag': '创建并打标',
+        'editor.save': '保存',
+        'filter.label': '按标签筛选',
+        'filter.unsupported': '当前侧栏版本无法安全筛选；未隐藏任何会话。',
+        'filter.all': '全部标签',
+        'filter.untagged': '未打标签',
+        'filter.match': '多标签匹配',
+        'filter.any': '任意一个',
+        'filter.allMatch': '同时包含',
+        'filter.empty': '尚无标签。右键会话，在标签中新建。',
+        'settings.lead1': '用标签整理会话。右键会话 → 标签即可打标；可在下方选择是否允许同一会话使用多个标签。',
+        'settings.lead2': '删除标签只移除标签及其关联，不删除会话。数据保存在本机 Host，卸载后保留；不会发送到第三方。',
+        'settings.retry': '重试',
+        'settings.appearance': '会话显示方式',
+        'settings.tint': '字体色彩',
+        'settings.marks': '标签符号',
+        'settings.marksHint': '只显示标签符号，不改变标题颜色。',
+        'settings.tintHint': '标题使用第一个标签的颜色。还有其他标签时，用标签符号显示。',
+        'settings.multi': '允许多选标签',
+        'settings.multiAria': '允许同一会话使用多个标签',
+        'settings.on': '已开启',
+        'settings.off': '已关闭',
+        'settings.multiOnHint': '开启后，一个会话可以同时选中多个标签。',
+        'settings.multiOffHint': '关闭后，给会话选择新标签时会自动取消旧标签。',
+        'settings.default': '新会话默认标签',
+        'settings.defaultAria': '新建会话时自动打上默认标签',
+        'settings.defaultPlaceholder': '请选择标签',
+        'settings.defaultNoTags': '请先创建标签',
+        'settings.defaultHintOn': '开启后，新建的普通会话会自动关联这个标签；已有对话不会被补打，打开旧对话、分叉和子代理不受影响。界面「新会话」复用旧的空白草稿时会补打。',
+        'settings.defaultHintOff': '开启后，新建的普通会话会自动关联所选标签（未选择时使用第一个标签）；已有会话不会被补打，恢复、分叉和子代理不受影响。',
+        'settings.loading': '读取中…',
+        'settings.empty': '还没有标签，先创建一个吧。',
+        'settings.count': '{n} 个会话关联',
+        'settings.countWithDetail': '{n} 个会话关联（{detail}）',
+        'settings.deletedCount': '{n} 个已删除',
+        'settings.archivedCount': '{n} 个已归档',
+        'settings.listSeparator': '，',
+        'settings.prune': '清理关联',
+        'settings.pruneTitle': '清理这个标签在已删除和已归档会话上的关联；会话本身不会被删除',
+        'settings.pruneAria': '清理{name}在已删除和已归档会话上的关联',
+        'settings.edit': '编辑',
+        'settings.delete': '删除',
+        'settings.moveUpAria': '上移{name}',
+        'settings.moveDownAria': '下移{name}',
+        'settings.openSession': '打开会话',
+        'settings.deleted': '已删除',
+        'settings.archived': '已归档',
+        'settings.unlink': '取消关联',
+        'settings.unlinkAria': '取消关联',
+        'settings.create': '新建标签',
+        'settings.reset': '重置',
+        'settings.resetAction': '恢复初始配置',
+        'settings.resetHint': '清除本插件的标签、会话关联和所有设置，恢复到刚安装时的状态。会话本身不会被删除。',
+        'settings.deletedSessionTitle': '已删除的会话',
+        'settings.untitledSessionTitle': '未命名会话',
+        'marks.aria': '标签：{labels}',
+        'modal.create': '新建标签',
+        'modal.edit': '编辑标签',
+        'modal.remove': '删除标签',
+        'modal.close': '关闭标签对话框',
+        'modal.removeMessage': '删除「{name}」及其所有会话关联？会话本身不会删除。',
+        'modal.removeConfirm': '确认删除标签',
+        'reset.title': '恢复初始默认配置',
+        'reset.titleFinal': '再次确认恢复初始配置',
+        'reset.body': '将清除本插件的全部标签、会话关联和所有设置（包括显示方式、允许多选标签、新会话默认标签），然后恢复为初始状态：预置 P0–P5、字体色彩、新会话默认打 P3、单标签模式。会话本身不会被删除，此操作无法撤销。',
+        'reset.finalBody': '再次确认：当前所有标签和会话关联都会被删除，且无法恢复。确定要恢复初始默认配置吗？',
+        'reset.cancel': '取消',
+        'reset.continue': '继续',
+        'reset.confirm': '确认重置',
+        'error.invalidText': '输入内容无效，请检查长度和字符。',
+        'error.sessionIdInvalid': '无效的会话 ID。',
+        'error.colorInvalid': '颜色格式无效，应为 #RRGGBB。',
+        'error.tagDuplicate': '已有同名标签。',
+        'error.tagMissing': '标签已不存在，请刷新后重试。',
+        'error.requestInvalid': '请求内容无效。',
+        'error.tagLimit': '最多创建 256 个标签。',
+        'error.tagConflict': '标签已在其他窗口修改，请刷新后再保存。',
+        'error.enabledInvalid': '开关状态无效。',
+        'error.sessionListInvalid': '会话列表格式无效。',
+        'error.moveBoundary': '标签已在边界，无法继续移动。',
+        'error.appearanceInvalid': '显示方式无效。',
+        'error.noTags': '请先创建标签。',
+        'error.tagIdInvalid': '标签 ID 无效。',
+        'error.unknownOp': '未知操作。',
+        'error.ownerOnly': '仅限已认证的 owner。',
+        'error.authUnavailable': '认证服务不可用。',
+        'error.jsonOnly': '只接受 JSON 请求。',
+        'error.bodyTooLarge': '请求内容过大。',
+        'error.jsonInvalid': '请求内容不是有效的 JSON。',
+        'error.tagIdMissing': '缺少标签 ID。',
+        'error.methodNotAllowed': '不支持此请求方法。',
+        'error.storageFailed': '标签存储读写失败，原数据未被覆盖。请检查磁盘与 Host 日志。',
+      },
+      en: {
+        'section.label': 'Session labels',
+        'submenu.label': 'Labels',
+        'submenu.create': 'New tag…',
+        'submenu.clear': 'Clear session tags',
+        'notify.error': 'Session labels: {message}',
+        'notify.noOpenSession': 'This version cannot jump to a session from settings',
+        'notify.openSessionFailed': 'Could not open the session: {error}',
+        'color.red': 'Red', 'color.orange': 'Orange', 'color.yellow': 'Yellow', 'color.green': 'Green', 'color.cyan': 'Cyan',
+        'color.blue': 'Blue', 'color.purple': 'Purple', 'color.pink': 'Pink', 'color.brown': 'Brown', 'color.gray': 'Gray',
+        'palette.aria': 'Tag color',
+        'editor.name': 'Tag name',
+        'editor.placeholder': 'For example: Paper, To sort, Important',
+        'editor.customColor': 'Custom color',
+        'editor.currentCustomColor': 'Current custom color',
+        'editor.preview': 'Tag preview',
+        'editor.cancel': 'Cancel',
+        'editor.saving': 'Saving…',
+        'editor.createAndTag': 'Create and tag',
+        'editor.save': 'Save',
+        'filter.label': 'Filter by tag',
+        'filter.unsupported': 'This sidebar version cannot filter safely; no sessions were hidden.',
+        'filter.all': 'All tags',
+        'filter.untagged': 'Untagged',
+        'filter.match': 'Match tags',
+        'filter.any': 'Any',
+        'filter.allMatch': 'All',
+        'filter.empty': 'No tags yet. Right-click a session and create one under Labels.',
+        'settings.lead1': 'Organize sessions with tags. Right-click a session and choose Labels to tag it; decide below whether a session may carry multiple tags.',
+        'settings.lead2': 'Deleting a tag removes the tag and its links, not the session. Data stays on this Host after uninstall; nothing is sent to third parties.',
+        'settings.retry': 'Retry',
+        'settings.appearance': 'Session appearance',
+        'settings.tint': 'Title color',
+        'settings.marks': 'Tag symbols',
+        'settings.marksHint': 'Shows tag symbols only and leaves title colors unchanged.',
+        'settings.tintHint': 'Titles use the first tag’s color; any other tags appear as symbols.',
+        'settings.multi': 'Allow multiple tags',
+        'settings.multiAria': 'Allow multiple tags on one session',
+        'settings.on': 'On',
+        'settings.off': 'Off',
+        'settings.multiOnHint': 'When on, a session can carry several tags at once.',
+        'settings.multiOffHint': 'When off, choosing a new tag replaces the old one.',
+        'settings.default': 'Default tag for new sessions',
+        'settings.defaultAria': 'Tag new sessions with the default tag',
+        'settings.defaultPlaceholder': 'Choose a tag',
+        'settings.defaultNoTags': 'Create a tag first',
+        'settings.defaultHintOn': 'When on, new ordinary sessions get this tag automatically. Existing conversations are not backfilled; resuming a session, forks and subagents are unaffected. A reused blank draft opened from New Session is tagged too.',
+        'settings.defaultHintOff': 'When on, new ordinary sessions get the selected tag (the first tag if none is selected). Existing sessions are not backfilled; resuming, forks and subagents are unaffected.',
+        'settings.loading': 'Loading…',
+        'settings.empty': 'No tags yet. Create one to get started.',
+        'settings.count': '{n} linked',
+        'settings.countWithDetail': '{n} linked ({detail})',
+        'settings.deletedCount': '{n} deleted',
+        'settings.archivedCount': '{n} archived',
+        'settings.listSeparator': ', ',
+        'settings.prune': 'Clean up',
+        'settings.pruneTitle': 'Remove this tag from deleted and archived sessions; the sessions themselves are not deleted.',
+        'settings.pruneAria': 'Remove {name} from deleted and archived sessions',
+        'settings.edit': 'Edit',
+        'settings.delete': 'Delete',
+        'settings.moveUpAria': 'Move {name} up',
+        'settings.moveDownAria': 'Move {name} down',
+        'settings.openSession': 'Open session',
+        'settings.deleted': 'Deleted',
+        'settings.archived': 'Archived',
+        'settings.unlink': 'Unlink',
+        'settings.unlinkAria': 'Unlink',
+        'settings.create': 'New tag',
+        'settings.reset': 'Reset',
+        'settings.resetAction': 'Restore defaults',
+        'settings.resetHint': 'Clears this plugin’s tags, session links and all settings back to a fresh install. Sessions themselves are not deleted.',
+        'settings.deletedSessionTitle': 'Deleted session',
+        'settings.untitledSessionTitle': 'Untitled session',
+        'marks.aria': 'Tags: {labels}',
+        'modal.create': 'New tag',
+        'modal.edit': 'Edit tag',
+        'modal.remove': 'Delete tag',
+        'modal.close': 'Close tag dialog',
+        'modal.removeMessage': 'Delete “{name}” and all of its session links? Sessions themselves are not deleted.',
+        'modal.removeConfirm': 'Delete tag',
+        'reset.title': 'Restore initial defaults',
+        'reset.titleFinal': 'Confirm restoring initial defaults',
+        'reset.body': 'This clears all tags, session links and every setting of this plugin (appearance, Allow multiple tags, Default tag for new sessions) and restores the initial state: presets P0–P5, title colors, new sessions tagged P3 by default, single-tag mode. Sessions are not deleted. This cannot be undone.',
+        'reset.finalBody': 'Final confirmation: every current tag and session link will be removed and cannot be recovered. Restore the initial defaults?',
+        'reset.cancel': 'Cancel',
+        'reset.continue': 'Continue',
+        'reset.confirm': 'Restore defaults',
+        'error.invalidText': 'Invalid input. Check its length and characters.',
+        'error.sessionIdInvalid': 'Invalid session ID.',
+        'error.colorInvalid': 'Invalid color; expected #RRGGBB.',
+        'error.tagDuplicate': 'A tag with this name already exists.',
+        'error.tagMissing': 'This tag no longer exists. Refresh and try again.',
+        'error.requestInvalid': 'Invalid request.',
+        'error.tagLimit': 'At most 256 tags can be created.',
+        'error.tagConflict': 'The tag was changed in another window. Refresh and save again.',
+        'error.enabledInvalid': 'Invalid switch value.',
+        'error.sessionListInvalid': 'Invalid session list.',
+        'error.moveBoundary': 'The tag is already at the boundary.',
+        'error.appearanceInvalid': 'Invalid appearance option.',
+        'error.noTags': 'Create a tag first.',
+        'error.tagIdInvalid': 'Invalid tag ID.',
+        'error.unknownOp': 'Unknown operation.',
+        'error.ownerOnly': 'Only the authenticated owner is allowed.',
+        'error.authUnavailable': 'Authentication service unavailable.',
+        'error.jsonOnly': 'Only JSON requests are accepted.',
+        'error.bodyTooLarge': 'Request body too large.',
+        'error.jsonInvalid': 'Request body is not valid JSON.',
+        'error.tagIdMissing': 'Missing tag ID.',
+        'error.methodNotAllowed': 'Method not allowed.',
+        'error.storageFailed': 'The label store failed to read or write; existing data was not overwritten. Check the disk and Host logs.',
+      },
+    };
     const tone = color => String(color).toUpperCase() === '#8E8E93' ? '#6E6E73' : color;
+    const interpolate = (template, params) => params
+      ? String(template).replace(/\{(\w+)\}/g, (match, name) => name in params ? String(params[name]) : match)
+      : String(template);
+    const errorKey = code => 'error.' + String(code).replace(/-([a-z])/g, (_, letter) => letter.toUpperCase());
     const EMPTY = { revision: -1, tags: [], assignments: {}, appearance: 'tint', multiEnabled: false, defaultEnabled: false, defaultTagId: null };
     const own = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
     const idsFor = (state, id) => own(state.assignments, id) ? state.assignments[id] : [];
@@ -67,9 +295,10 @@ window.__ModuleLoader__.load({
     // 会话菜单里的「标签」是原生 children 子菜单：原样沿用原生悬停展开、右侧定位、
     // 移出收起与键盘操作。原生 child action 被选中时会关闭整个菜单，所以这里在
     // 捕获阶段拦下标签子菜单行的点击，只执行对应的打标操作，不触发生效即关闭的原生路径。
-    const TAG_SUBMENU_LABEL = '标签';
-    const TAG_CREATE_LABEL = '新建标签…';
-    const TAG_CLEAR_LABEL = '清除此会话标签';
+    // Both dictionary labels are accepted when matching our own native rows, so an
+    // open menu still works if the UI language switches while it is displayed.
+    const TAG_SUBMENU_LABELS = ['标签', 'Labels'];
+    const DEFAULT_WORDS = { deleted: '已删除的会话', untitled: '未命名会话', create: '新建标签…', clear: '清除此会话标签' };
     const rowText = node => (node?.getAttribute?.('aria-label') || node?.textContent || '').trim();
     // 判断一次点击是否落在会话菜单「标签」展开的二级菜单行上，并记录它在该
     // 子菜单内的序号。
@@ -79,7 +308,7 @@ window.__ModuleLoader__.load({
       const panel = button.closest?.('[role="menu"]');
       if (!panel || panel.hasAttribute?.('data-context-menu')) return null;
       const rows = [...(doc?.querySelectorAll?.('[data-context-menu] button[role="menuitem"][aria-haspopup="menu"][aria-expanded="true"]') ?? [])];
-      const parent = rows.find(row => rowText(row) === TAG_SUBMENU_LABEL);
+      const parent = rows.find(row => TAG_SUBMENU_LABELS.includes(rowText(row)));
       const card = parent?.closest?.('[data-context-menu]');
       if (!card || card === panel || card.contains?.(parent) !== true) return null;
       const children = [...(panel.querySelectorAll?.('button[role="menuitem"]:not([data-menu-back])') ?? [])];
@@ -92,7 +321,7 @@ window.__ModuleLoader__.load({
     // 提供的同名「标签」子菜单。
     // 接管标签行（切换后保持展开）和子菜单里的「清除此会话标签」（清空后保持展开）；
     // 「新建标签…」仍走原生动作，关闭菜单并打开新建对话框。
-    function tagSubmenuIntent(hit, state, sessionId) {
+    function tagSubmenuIntent(hit, state, sessionId, words = DEFAULT_WORDS) {
       const tags = state?.tags ?? [];
       const index = hit?.index;
       if (!Number.isInteger(index) || index < 0) return null;
@@ -101,8 +330,8 @@ window.__ModuleLoader__.load({
       // 当前数据渲染的标签子菜单完全一致，否则不接管，交给原生菜单处理。
       const labels = [
         ...tags.map(tag => `${assigned.includes(tag.id) ? '✓  ' : ''}${tag.name}`),
-        TAG_CREATE_LABEL,
-        ...(assigned.length ? [TAG_CLEAR_LABEL] : []),
+        words.create ?? DEFAULT_WORDS.create,
+        ...(assigned.length ? [words.clear ?? DEFAULT_WORDS.clear] : []),
       ];
       if (!Array.isArray(hit?.labels) || hit.labels.length !== labels.length
         || hit.labels.some((label, at) => label !== labels[at])) return null;
@@ -144,14 +373,14 @@ window.__ModuleLoader__.load({
     function protectOrder(actions, f) {
       return !filterActive(f) ? actions : { ...actions, syncSessionOrders() {}, setSessionOrder() {} };
     }
-    function sessionRows(assignments, tagId, sessions, archivedIds) {
+    function sessionRows(assignments, tagId, sessions, archivedIds, words = DEFAULT_WORDS) {
       const archived = new Set(archivedIds);
       return Object.keys(assignments).filter(id => assignments[id].includes(tagId)).map(id => {
         const session = sessions.find(item => item.sessionId === id);
         const gone = !session || session.exists === false;
         return {
           id,
-          title: session?.title || (gone ? '已删除的会话' : '未命名会话'),
+          title: session?.title || (gone ? (words.deleted ?? DEFAULT_WORDS.deleted) : (words.untitled ?? DEFAULT_WORDS.untitled)),
           updatedAt: session?.updatedAt || 0,
           workspace: session?.workspace || '',
           state: gone ? 'deleted' : archived.has(id) ? 'archived' : 'active',
@@ -213,12 +442,33 @@ window.__ModuleLoader__.load({
       matches, filterSnapshot, autoDismissOnMouseLeave, handleTagMenuTab,
       tagSubmenuClick, tagSubmenuIntent, guardTagSubmenuClicks,
       protectOrder, filterSearch, sessionRows,
-      inject: ['slots', 'contextMenus', 'uiWorkspace'],
+      inject: ['slots', 'contextMenus', 'uiWorkspace', 'locale'],
       apply(ctx) {
         let alive = true, reading, requestSerial = 0, timer;
         const data = source(EMPTY), sessions = source({ ready: false, items: [], archived: [] });
-        const ui = source({ loading: true, error: '', pending: false, modal: null, menuHost: null, adapter: false, expanded: [] });
+        const ui = source({ loading: true, error: null, pending: false, modal: null, menuHost: null, adapter: false, expanded: [] });
         const filter = source({ ids: [], mode: 'any', untagged: false });
+        const locale = ctx.locale;
+        const localeState = source(locale && typeof locale.getSnapshot === 'function'
+          ? locale.getSnapshot() : { active: 'zh', locales: [], revision: 0 });
+        const useLocale = () => {
+          React.useSyncExternalStore(localeState.subscribe, localeState.getSnapshot, localeState.getSnapshot);
+          return t;
+        };
+        const language = () => {
+          const active = localeState.getSnapshot()?.active;
+          return typeof active === 'string' && active.toLowerCase().startsWith('zh') ? 'zh' : 'en';
+        };
+        const t = (key, params) => {
+          const dict = MESSAGES[language()] || MESSAGES.en;
+          return interpolate(dict[key] ?? MESSAGES.en[key] ?? key, params);
+        };
+        if (locale && typeof locale.register === 'function') {
+          ctx.effect(() => locale.register(NS, { zh: MESSAGES.zh, en: MESSAGES.en }), 'session-labels: dictionaries');
+        }
+        if (locale && typeof locale.subscribe === 'function') {
+          ctx.effect(() => locale.subscribe(() => localeState.set(locale.getSnapshot())), 'session-labels: locale');
+        }
         const updateUI = patch => {
           const previous = ui.getSnapshot();
           if (Object.keys(patch).some(key => previous[key] !== patch[key])) ui.set({ ...previous, ...patch });
@@ -242,33 +492,60 @@ window.__ModuleLoader__.load({
           const response = await fetch('./dsh-session-labels/api', { credentials: 'same-origin', cache: 'no-store',
             ...(command ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(command) } : {}) });
           const value = await response.json();
-          if (!response.ok) throw new Error(value.error || `HTTP ${response.status}`);
+          if (!response.ok) {
+            const error = new Error(value.error || `HTTP ${response.status}`);
+            error.code = value.code || ''; error.status = response.status;
+            throw error;
+          }
           return value;
         }
+        function errorText(error) {
+          if (!error) return '';
+          if (error.code) {
+            const key = errorKey(error.code);
+            const dict = MESSAGES[language()] || MESSAGES.en;
+            if (dict[key] !== undefined || MESSAGES.en[key] !== undefined) return t(key);
+          }
+          return error.message || '';
+        }
+        const setError = error => error ? { code: error.code || '', message: error.message || '' } : null;
         async function refresh() {
           if (reading) return reading;
           const serial = ++requestSerial;
-          reading = api().then(value => { if (alive && serial === requestSerial) { setData(value); if (value.sessions) sessions.set(value.sessions); updateUI({ loading: false, error: '' }); } })
-            .catch(error => { if (alive) updateUI({ loading: false, error: error.message }); })
+          reading = api().then(value => { if (alive && serial === requestSerial) { setData(value); if (value.sessions) sessions.set(value.sessions); updateUI({ loading: false, error: null }); } })
+            .catch(error => { if (alive) updateUI({ loading: false, error: setError(error) }); })
             .finally(() => { reading = undefined; });
           return reading;
         }
         async function mutate(command) {
           if (ui.getSnapshot().pending) return false;
-          updateUI({ pending: true, error: '' });
+          updateUI({ pending: true, error: null });
           ++requestSerial;
-          try { const value = await api(command); if (alive) { setData(value); if (value.sessions) sessions.set(value.sessions); } return true; }
-          catch (error) { if (alive) { updateUI({ error: error.message }); ctx.contextMenus.notify(`会话标签：${error.message}`, false); } return false; }
+          try {
+            const value = await api(command);
+            if (alive) {
+              setData(value);
+              if (value.sessions) sessions.set(value.sessions);
+              if (command?.op === 'reset') {
+                setFilter({ ids: [], mode: 'any', untagged: false });
+                try { sessionStorage.removeItem(NS + ':filter'); } catch { /* private browsing */ }
+              }
+            }
+            return true;
+          }
+          catch (error) { if (alive) { updateUI({ error: setError(error) }); ctx.contextMenus.notify(t('notify.error', { message: errorText(error) }), false); } return false; }
           finally { if (alive) updateUI({ pending: false, loading: false }); }
         }
-        function openModal(modal) { ctx.contextMenus.close(); updateUI({ modal, error: '' }); }
+        function openModal(modal) { ctx.contextMenus.close(); updateUI({ modal, error: null }); }
         function closeModal() { if (!ui.getSnapshot().pending) updateUI({ modal: null }); }
         function Palette({ value, onChange }) {
-          return h('div', { className: 'yxsl-palette', 'aria-label': '标签颜色' }, ...COLORS.map((color, index) =>
+          const tr = useLocale();
+          return h('div', { className: 'yxsl-palette', 'aria-label': tr('palette.aria') }, ...COLORS.map((color, index) =>
             h('button', { key: color, type: 'button', className: 'yxsl-swatch', style: { '--tag': color },
-              title: COLOR_NAMES[index], 'aria-label': COLOR_NAMES[index], 'aria-pressed': value === color, onClick: () => onChange(color) })));
+              title: tr(`color.${COLOR_KEYS[index]}`), 'aria-label': tr(`color.${COLOR_KEYS[index]}`), 'aria-pressed': value === color, onClick: () => onChange(color) })));
         }
         function Editor({ tag, sessionId, onDone }) {
+          const tr = useLocale();
           const [name, setName] = React.useState(tag?.name || '');
           const [color, setColor] = React.useState(tag?.color || COLORS[0]);
           const status = useSource(ui);
@@ -276,20 +553,21 @@ window.__ModuleLoader__.load({
             event.preventDefault();
             if (await mutate(tag ? { op: 'update', id: tag.id, name, color, expected: { name: tag.name, color: tag.color } }
               : { op: 'create', name, color, ...(sessionId ? { sessionId } : {}) })) onDone?.();
-          } }, h('label', { className: 'yxsl-stack', style: { gap: 6 } }, '标签名称',
+          } }, h('label', { className: 'yxsl-stack', style: { gap: 6 } }, tr('editor.name'),
             h('input', { className: 'yxsl-input', value: name, maxLength: 64, required: true, autoFocus: true,
-              placeholder: '例如：论文、待整理、重要', onChange: event => setName(event.target.value) })),
+              placeholder: tr('editor.placeholder'), onChange: event => setName(event.target.value) })),
           h(Palette, { value: color, onChange: setColor }),
-          h('div', { className: 'yxsl-row' }, h('span', {}, '自定颜色'), h('label', { className: 'yxsl-swatch yxsl-colorpick', style: { '--tag': color },
-            'data-active': COLORS.includes(color) ? undefined : 'true', title: '当前自定颜色' },
-          h('input', { type: 'color', value: color, 'aria-label': '自定颜色', onChange: event => setColor(event.target.value.toUpperCase()) })),
-            h('span', { className: 'yxsl-chip', style: { '--tag': color } }, h(TagIcon, { color, size: 14, filled: true }), h('span', {}, name || '标签预览'))),
-          status.error && h('p', { role: 'alert', className: 'yxsl-error' }, status.error),
+          h('div', { className: 'yxsl-row' }, h('span', {}, tr('editor.customColor')), h('label', { className: 'yxsl-swatch yxsl-colorpick', style: { '--tag': color },
+            'data-active': COLORS.includes(color) ? undefined : 'true', title: tr('editor.currentCustomColor') },
+          h('input', { type: 'color', value: color, 'aria-label': tr('editor.customColor'), onChange: event => setColor(event.target.value.toUpperCase()) })),
+            h('span', { className: 'yxsl-chip', style: { '--tag': color } }, h(TagIcon, { color, size: 14, filled: true }), h('span', {}, name || tr('editor.preview')))),
+          status.error && h('p', { role: 'alert', className: 'yxsl-error' }, errorText(status.error)),
           h('div', { className: 'yxsl-row', style: { justifyContent: 'flex-end' } },
-            h('button', { type: 'button', className: 'yxsl-btn', disabled: status.pending, onClick: onDone }, '取消'),
-            h('button', { type: 'submit', className: 'yxsl-btn', disabled: status.pending || !name.trim() }, status.pending ? '保存中…' : sessionId && !tag ? '创建并打标' : '保存')));
+            h('button', { type: 'button', className: 'yxsl-btn', disabled: status.pending, onClick: onDone }, tr('editor.cancel')),
+            h('button', { type: 'submit', className: 'yxsl-btn', disabled: status.pending || !name.trim() }, status.pending ? tr('editor.saving') : sessionId && !tag ? tr('editor.createAndTag') : tr('editor.save'))));
         }
         function FilterPanel() {
+          const tr = useLocale();
           const state = useSource(data), f = useSource(filter), status = useSource(ui);
           const role = 'menuitemcheckbox';
           function item(label, checked, action, tag) {
@@ -305,29 +583,30 @@ window.__ModuleLoader__.load({
             h('span', { className: 'yxsl-filtercheck' }, checked ? '✓' : ''));
           }
           return h('div', { className: 'yxsl yxsl-filter', onKeyDown: event => { if (event.key !== 'Escape') event.stopPropagation(); } },
-            h('div', { className: 'yxsl-filterlabel' }, '按标签筛选'),
-            !status.adapter && h('p', { className: 'yxsl-error' }, '当前侧栏版本无法安全筛选；未隐藏任何会话。'),
+            h('div', { className: 'yxsl-filterlabel' }, tr('filter.label')),
+            !status.adapter && h('p', { className: 'yxsl-error' }, tr('filter.unsupported')),
             h('div', { className: 'yxsl-filterlist' },
-              item('全部标签', !f.ids.length && !f.untagged, () => setFilter({ ids: [], mode: f.mode, untagged: false })),
-              item('未打标签', f.untagged, () => setFilter({ ids: [], mode: f.mode, untagged: !f.untagged })),
+              item(tr('filter.all'), !f.ids.length && !f.untagged, () => setFilter({ ids: [], mode: f.mode, untagged: false })),
+              item(tr('filter.untagged'), f.untagged, () => setFilter({ ids: [], mode: f.mode, untagged: !f.untagged })),
               ...state.tags.map(tag => item(tag.name, f.ids.includes(tag.id), () => setFilter({ ...f, untagged: false,
                 ids: f.ids.includes(tag.id) ? f.ids.filter(id => id !== tag.id) : [...f.ids, tag.id] }), tag))),
-            f.ids.length > 1 && h('label', { className: 'yxsl-row yxsl-muted', style: { marginTop: 8 } }, '多标签匹配',
+            f.ids.length > 1 && h('label', { className: 'yxsl-row yxsl-muted', style: { marginTop: 8 } }, tr('filter.match'),
               h('select', { value: f.mode, onChange: event => setFilter({ ...f, mode: event.target.value }) },
-                h('option', { value: 'any' }, '任意一个'), h('option', { value: 'all' }, '同时包含'))),
-            !state.tags.length && h('p', { className: 'yxsl-filterhint' }, '尚无标签。右键会话，在标签中新建。'));
+                h('option', { value: 'any' }, tr('filter.any')), h('option', { value: 'all' }, tr('filter.allMatch')))),
+            !state.tags.length && h('p', { className: 'yxsl-filterhint' }, tr('filter.empty')));
         }
         function openSession(sessionId, close) {
           const workspace = ctx.uiWorkspace || ctx.get?.('uiWorkspace');
           const open = workspace && workspace.openSession;
-          if (typeof open !== 'function') { ctx.contextMenus.notify('当前版本不能从设置跳转到会话', false); return; }
+          if (typeof open !== 'function') { ctx.contextMenus.notify(t('notify.noOpenSession'), false); return; }
           try {
             Promise.resolve(open.call(workspace, sessionId)).then(() => { if (typeof close === 'function') close(); }, error => {
-              ctx.contextMenus.notify(`无法打开会话：${error && error.message || error}`, false);
+              ctx.contextMenus.notify(t('notify.openSessionFailed', { error: error && error.message || error }), false);
             });
-          } catch (error) { ctx.contextMenus.notify(`无法打开会话：${error.message || error}`, false); }
+          } catch (error) { ctx.contextMenus.notify(t('notify.openSessionFailed', { error: error.message || error }), false); }
         }
         function Settings({ close }) {
+          const tr = useLocale();
           const state = useSource(data), status = useSource(ui);
           React.useEffect(() => () => updateUI({ expanded: [] }), []);
           const appearance = state.appearance === 'marks' ? 'marks' : 'tint';
@@ -336,90 +615,100 @@ window.__ModuleLoader__.load({
           const when = value => value ? new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(value) : '';
           return h('section', { className: 'yxsl yxsl-settings' },
             h('div', { className: 'yxsl-lead' },
-              h('p', { className: 'yxsl-muted' }, '用标签整理会话。右键会话 → 标签即可打标；可在下方选择是否允许同一会话使用多个标签。'),
-              h('p', { className: 'yxsl-muted' }, '删除标签只移除标签及其关联，不删除会话。数据保存在本机 Host，卸载后保留；不会发送到第三方。')),
-            status.error && h('div', { className: 'yxsl-error', role: 'alert' }, status.error, ' ', h('button', { className: 'yxsl-btn', onClick: refresh }, '重试')),
+              h('p', { className: 'yxsl-muted' }, tr('settings.lead1')),
+              h('p', { className: 'yxsl-muted' }, tr('settings.lead2'))),
+            status.error && h('div', { className: 'yxsl-error', role: 'alert' }, errorText(status.error), ' ', h('button', { className: 'yxsl-btn', onClick: refresh }, tr('settings.retry'))),
             h('div', { className: 'yxsl-field' },
-              h('label', { className: 'yxsl-fieldhead' }, h('span', { className: 'yxsl-label' }, '会话显示方式'),
+              h('label', { className: 'yxsl-fieldhead' }, h('span', { className: 'yxsl-label' }, tr('settings.appearance')),
                 h('select', { className: 'yxsl-input', value: appearance, disabled: status.pending || status.loading,
                   onChange: event => mutate({ op: 'appearance', value: event.target.value }) },
-                h('option', { value: 'tint' }, '字体色彩'),
-                h('option', { value: 'marks' }, '标签符号'))),
+                h('option', { value: 'tint' }, tr('settings.tint')),
+                h('option', { value: 'marks' }, tr('settings.marks')))),
               h('p', { className: 'yxsl-muted' }, appearance === 'marks'
-                ? '只显示标签符号，不改变标题颜色。'
-                : '标题使用第一个标签的颜色。还有其他标签时，用标签符号显示。')),
+                ? tr('settings.marksHint')
+                : tr('settings.tintHint'))),
             h('div', { className: 'yxsl-field' },
               h('div', { className: 'yxsl-fieldhead' },
-                h('span', { className: 'yxsl-label' }, '允许多选标签'),
+                h('span', { className: 'yxsl-label' }, tr('settings.multi')),
                 h('label', { className: 'yxsl-switch' },
                   h('input', { type: 'checkbox', checked: state.multiEnabled === true, disabled: status.pending || status.loading,
-                    'aria-label': '允许同一会话使用多个标签',
+                    'aria-label': tr('settings.multiAria'),
                     onChange: event => mutate({ op: 'multi', enabled: event.target.checked }) }),
-                  state.multiEnabled === true ? '已开启' : '已关闭')),
+                  state.multiEnabled === true ? tr('settings.on') : tr('settings.off'))),
               h('p', { className: 'yxsl-muted' }, state.multiEnabled === true
-                ? '开启后，一个会话可以同时选中多个标签。'
-                : '关闭后，给会话选择新标签时会自动取消旧标签。')),
+                ? tr('settings.multiOnHint')
+                : tr('settings.multiOffHint'))),
             h('div', { className: 'yxsl-field' },
               h('div', { className: 'yxsl-fieldhead' },
-                h('span', { className: 'yxsl-label' }, '新会话默认标签'),
+                h('span', { className: 'yxsl-label' }, tr('settings.default')),
                 h('label', { className: 'yxsl-switch' },
                   h('input', { type: 'checkbox', checked: state.defaultEnabled === true, disabled: status.pending || status.loading || (!state.tags.length && !state.defaultEnabled),
-                    'aria-label': '新建会话时自动打上默认标签',
+                    'aria-label': tr('settings.defaultAria'),
                     onChange: event => mutate({ op: 'default', enabled: event.target.checked }) }),
-                  state.defaultEnabled ? '已开启' : '已关闭')),
+                  state.defaultEnabled ? tr('settings.on') : tr('settings.off'))),
               h('select', { className: 'yxsl-input', value: defaultTag ? defaultTag.id : '', disabled: status.pending || status.loading || !state.tags.length,
-                'aria-label': '新会话默认标签',
+                'aria-label': tr('settings.default'),
                 onChange: event => mutate({ op: 'default', tagId: event.target.value }) },
-              h('option', { value: '', disabled: true }, state.tags.length ? '请选择标签' : '请先创建标签'),
+              h('option', { value: '', disabled: true }, state.tags.length ? tr('settings.defaultPlaceholder') : tr('settings.defaultNoTags')),
               ...state.tags.map(tag => h('option', { key: tag.id, value: tag.id }, tag.name))),
               h('p', { className: 'yxsl-muted' }, state.defaultEnabled && defaultTag
-                ? '开启后，新建的普通会话会自动关联这个标签；已有对话不会被补打，打开旧对话、分叉和子代理不受影响。界面「新会话」复用旧的空白草稿时会补打。'
-                : '开启后，新建的普通会话会自动关联所选标签（未选择时使用第一个标签）；已有会话不会被补打，恢复、分叉和子代理不受影响。')),
-            h('div', { className: 'yxsl-card' }, status.loading ? '读取中…' : !state.tags.length ? h('div', { className: 'yxsl-empty' }, '还没有标签，先创建一个吧。') :
+                ? tr('settings.defaultHintOn')
+                : tr('settings.defaultHintOff'))),
+            h('div', { className: 'yxsl-card' }, status.loading ? tr('settings.loading') : !state.tags.length ? h('div', { className: 'yxsl-empty' }, tr('settings.empty')) :
               state.tags.map((tag, index) => {
-                const rows = sessionRows(state.assignments, tag.id, catalog.items, catalog.archived);
+                const rows = sessionRows(state.assignments, tag.id, catalog.items, catalog.archived,
+                  { deleted: tr('settings.deletedSessionTitle'), untitled: tr('settings.untitledSessionTitle') });
                 const deleted = rows.filter(row => row.state === 'deleted').length;
                 const archived = rows.filter(row => row.state === 'archived').length;
                 const open = status.expanded.includes(tag.id);
-                const count = `${rows.length} 个会话关联${deleted || archived ? `（${[deleted && `${deleted} 个已删除`, archived && `${archived} 个已归档`].filter(Boolean).join('，')}）` : ''}`;
+                const count = deleted || archived
+                  ? tr('settings.countWithDetail', { n: rows.length, detail: [deleted && tr('settings.deletedCount', { n: deleted }), archived && tr('settings.archivedCount', { n: archived })].filter(Boolean).join(tr('settings.listSeparator')) })
+                  : tr('settings.count', { n: rows.length });
                 return h('div', { key: tag.id },
                   h('div', { className: 'yxsl-tagrow' },
                     h('span', { className: 'yxsl-chip', style: { '--tag': tone(tag.color) } }, h(TagIcon, { color: tone(tag.color), filled: true }), h('span', {}, tag.name)),
                     rows.length ? h('button', { className: 'yxsl-count yxsl-grow', 'aria-expanded': open, onClick: () => updateUI({ expanded: open ? status.expanded.filter(id => id !== tag.id) : [...status.expanded, tag.id] }) }, count) : h('span', { className: 'yxsl-count yxsl-grow' }, count),
-                    h('button', { className: 'yxsl-btn', title: '清理这个标签在已删除和已归档会话上的关联；会话本身不会被删除', 'aria-label': `清理${tag.name}在已删除和已归档会话上的关联`, disabled: !deleted && !archived || status.pending, onClick: () => mutate({ op: 'prune', id: tag.id }) }, '清理关联'),
-                    h('button', { className: 'yxsl-btn', onClick: () => openModal({ kind: 'edit', tag }) }, '编辑'),
-                    h('button', { className: 'yxsl-btn yxsl-danger', onClick: () => openModal({ kind: 'remove', tag }) }, '删除'),
+                    h('button', { className: 'yxsl-btn', title: tr('settings.pruneTitle'), 'aria-label': tr('settings.pruneAria', { name: tag.name }), disabled: !deleted && !archived || status.pending, onClick: () => mutate({ op: 'prune', id: tag.id }) }, tr('settings.prune')),
+                    h('button', { className: 'yxsl-btn', onClick: () => openModal({ kind: 'edit', tag }) }, tr('settings.edit')),
+                    h('button', { className: 'yxsl-btn yxsl-danger', onClick: () => openModal({ kind: 'remove', tag }) }, tr('settings.delete')),
                     h('span', { className: 'yxsl-order' },
-                      h('button', { className: 'yxsl-btn', 'aria-label': `上移${tag.name}`, disabled: !index || status.pending, onClick: () => mutate({ op: 'move', id: tag.id, direction: 'up' }) }, '↑'),
-                      h('button', { className: 'yxsl-btn', 'aria-label': `下移${tag.name}`, disabled: index === state.tags.length - 1 || status.pending, onClick: () => mutate({ op: 'move', id: tag.id, direction: 'down' }) }, '↓'))),
+                      h('button', { className: 'yxsl-btn', 'aria-label': tr('settings.moveUpAria', { name: tag.name }), disabled: !index || status.pending, onClick: () => mutate({ op: 'move', id: tag.id, direction: 'up' }) }, '↑'),
+                      h('button', { className: 'yxsl-btn', 'aria-label': tr('settings.moveDownAria', { name: tag.name }), disabled: index === state.tags.length - 1 || status.pending, onClick: () => mutate({ op: 'move', id: tag.id, direction: 'down' }) }, '↓'))),
                   open && h('div', { className: 'yxsl-sessions' }, rows.map(row => h('div', { key: row.id, className: 'yxsl-session' },
                     row.state === 'deleted' ? h('b', { className: 'yxsl-grow' }, row.title)
-                      : h('button', { type: 'button', className: 'yxsl-open yxsl-grow', title: '打开会话', onClick: () => openSession(row.id, close) }, row.title),
-                    row.state !== 'active' && h('span', { className: 'yxsl-mark' }, row.state === 'deleted' ? '已删除' : '已归档'),
+                      : h('button', { type: 'button', className: 'yxsl-open yxsl-grow', title: tr('settings.openSession'), onClick: () => openSession(row.id, close) }, row.title),
+                    row.state !== 'active' && h('span', { className: 'yxsl-mark' }, row.state === 'deleted' ? tr('settings.deleted') : tr('settings.archived')),
                     h('span', { className: 'yxsl-muted' }, [when(row.updatedAt), row.workspace].filter(Boolean).join(' · ')),
-                    h('button', { className: 'yxsl-btn yxsl-unlink', title: '取消关联', 'aria-label': '取消关联', disabled: status.pending, onClick: () => mutate({ op: 'assign', sessionId: row.id, id: tag.id, enabled: false }) },
+                    h('button', { className: 'yxsl-btn yxsl-unlink', title: tr('settings.unlink'), 'aria-label': tr('settings.unlinkAria'), disabled: status.pending, onClick: () => mutate({ op: 'assign', sessionId: row.id, id: tag.id, enabled: false }) },
                       h('svg', { width: 11, height: 11, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', 'aria-hidden': true },
                         h('path', { d: 'M6 6l12 12M18 6L6 18' })))))));
               })),
+            h('div', { className: 'yxsl-field' },
+              h('div', { className: 'yxsl-fieldhead' },
+                h('span', { className: 'yxsl-label' }, tr('settings.reset')),
+                h('button', { className: 'yxsl-btn yxsl-danger', disabled: status.pending || status.loading, onClick: () => openModal({ kind: 'reset' }) }, tr('settings.resetAction'))),
+              h('p', { className: 'yxsl-muted' }, tr('settings.resetHint'))),
             h('div', { className: 'yxsl-actions' },
               h('button', { className: 'yxsl-btn yxsl-create', onClick: () => openModal({ kind: 'create' }) },
                 h('svg', { width: 14, height: 14, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', 'aria-hidden': true }, h('path', { d: 'M12 5v14M5 12h14' })),
-                '新建标签')));
+                tr('settings.create'))));
         }
         function Marks({ sessionId }) {
+          const tr = useLocale();
           const state = useSource(data);
           const ids = new Set(idsFor(state, sessionId));
           const tags = state.tags.filter(tag => ids.has(tag.id));
           const shown = state.appearance === 'marks' ? tags : tags.slice(1);
           if (!shown.length) return null;
-          const label = shown.map(tag => tag.name).join('、');
-          return h('span', { className: 'yxsl-marks', title: label, 'aria-label': `标签：${label}` },
+          const label = shown.map(tag => tag.name).join(language() === 'zh' ? '、' : ', ');
+          return h('span', { className: 'yxsl-marks', title: label, 'aria-label': tr('marks.aria', { labels: label }) },
             ...shown.map(tag => h(TagIcon, { key: tag.id, size: 12, color: tone(tag.color), filled: true })));
         }
         function TagButton({ sessionId, displayTitle }) {
+          const tr = useLocale();
           const active = useSource(ctx.contextMenus.active);
           const expanded = active?.kind === NS && active.value.sessionId === sessionId;
-          return h('button', { type: 'button', className: 'yxsl-row-action', title: '标签', 'aria-label': '标签',
+          return h('button', { type: 'button', className: 'yxsl-row-action', title: tr('submenu.label'), 'aria-label': tr('submenu.label'),
             'aria-haspopup': 'menu', 'aria-expanded': expanded, 'data-context-menu-trigger': '',
             onPointerDown: event => event.stopPropagation(), onDoubleClick: event => event.stopPropagation(),
             onClick: event => {
@@ -434,6 +723,7 @@ window.__ModuleLoader__.load({
         // 捕获阶段的点击拦截（见 guardTagSubmenuClicks）让打标行只切换标签、
         // 不触发关闭，所以可连续多选。菜单与子菜单本身仍用原生实现。
         function tagActions(sessionId) {
+          const tr = t;
           const state = data.getSnapshot(), status = ui.getSnapshot(), tags = idsFor(state, sessionId);
           return [
             // 保存期间不要把标签行设为 disabled：首次打标会新增顶层「清除此会话标签」，
@@ -442,10 +732,10 @@ window.__ModuleLoader__.load({
             ...state.tags.map(tag => ({ id: `tag-${tag.id}`, label: `${tags.includes(tag.id) ? '✓  ' : ''}${tag.name}`,
               icon: { key: `${NS}.color`, src: tone(tag.color) },
               run: async () => { await mutate({ op: 'assign', sessionId, id: tag.id, enabled: !tags.includes(tag.id) }); } })),
-            { id: 'create', label: TAG_CREATE_LABEL, icon: { key: `${NS}.plus` }, separatorBefore: !!state.tags.length,
+            { id: 'create', label: tr('submenu.create'), icon: { key: `${NS}.plus` }, separatorBefore: !!state.tags.length,
               disabled: status.loading || status.pending,
               run: () => { ctx.contextMenus.close(); openModal({ kind: 'create', sessionId }); } },
-            ...(tags.length ? [{ id: 'clear', label: TAG_CLEAR_LABEL, icon: { key: `${NS}.clear` }, disabled: status.pending,
+            ...(tags.length ? [{ id: 'clear', label: tr('submenu.clear'), icon: { key: `${NS}.clear` }, disabled: status.pending,
               run: async () => { await mutate({ op: 'clear', sessionId }); } }] : [])
           ];
         }
@@ -464,6 +754,7 @@ window.__ModuleLoader__.load({
               h('path', { d: 'M4.5 12.5l5 5 10-11' }))));
         }
         function TagMenu({ target, dismiss }) {
+          const tr = useLocale();
           const state = useSource(data), status = useSource(ui);
           const sessionId = target?.value?.sessionId;
           const root = React.useRef(null);
@@ -490,8 +781,8 @@ window.__ModuleLoader__.load({
             state.tags.length > 0 && h('div', { key: 'separator', className: 'yxsl-tagmenuseparator', role: 'separator' }),
             h('button', { key: 'create', type: 'button', role: 'menuitem', className: 'yxsl-tagmenuitem',
               disabled: status.loading || status.pending, onClick: () => openModal({ kind: 'create', sessionId }) },
-            h('span', { className: 'yxsl-tagmenuplus', 'aria-hidden': true }, '＋'), h('span', { className: 'yxsl-tagmenulabel' }, '新建标签…')),
-            assigned.length > 0 && tagMenuItem({ key: 'clear', label: '清除此会话标签', checkable: false,
+            h('span', { className: 'yxsl-tagmenuplus', 'aria-hidden': true }, '＋'), h('span', { className: 'yxsl-tagmenulabel' }, tr('submenu.create'))),
+            assigned.length > 0 && tagMenuItem({ key: 'clear', label: tr('submenu.clear'), checkable: false,
               icon: h(TagOffIcon, { size: 14, color: 'currentColor' }), disabled: status.pending,
               onSelect: () => {
                 // 清除后这一行会被卸载，先把焦点交给首个标签行，避免菜单仍开着却丢失键盘位置。
@@ -507,7 +798,9 @@ window.__ModuleLoader__.load({
           }));
         }
         function Modal({ modal }) {
+          const tr = useLocale();
           const ref = React.useRef(null), status = useSource(ui);
+          const [resetStage, setResetStage] = React.useState(1);
           React.useEffect(() => {
             const previous = document.activeElement;
             const el = ref.current;
@@ -523,17 +816,28 @@ window.__ModuleLoader__.load({
             document.addEventListener('keydown', key, true);
             return () => { document.removeEventListener('keydown', key, true); if (previous?.isConnected) previous.focus(); };
           }, []);
-          const title = { create: '新建标签', edit: '编辑标签', remove: '删除标签' }[modal.kind];
+          const titleKey = { create: 'modal.create', edit: 'modal.edit', remove: 'modal.remove', reset: resetStage === 1 ? 'reset.title' : 'reset.titleFinal' }[modal.kind];
+          const title = tr(titleKey || 'modal.create');
           return h('div', { className: 'yxsl yxsl-backdrop', onPointerDown: event => { if (event.target === event.currentTarget) closeModal(); } },
             h('div', { ref, role: 'dialog', 'aria-modal': true, 'aria-label': title, className: 'yxsl-dialog yxsl-stack' },
               h('div', { className: 'yxsl-row' }, h(TagIcon, { size: 20 }), h('h2', { className: 'yxsl-grow' }, title),
-                h('button', { className: 'yxsl-btn', 'aria-label': '关闭标签对话框', onClick: closeModal, disabled: status.pending }, '×')),
+                h('button', { className: 'yxsl-btn', 'aria-label': tr('modal.close'), onClick: closeModal, disabled: status.pending }, '×')),
               ['create', 'edit'].includes(modal.kind) && h(Editor, { tag: modal.tag, sessionId: modal.sessionId, onDone: closeModal }),
-              modal.kind === 'remove' && h(React.Fragment, {}, h('p', {}, `删除「${modal.tag.name}」及其所有会话关联？会话本身不会删除。`),
-                status.error && h('p', { role: 'alert', className: 'yxsl-error' }, status.error),
+              modal.kind === 'remove' && h(React.Fragment, {}, h('p', {}, tr('modal.removeMessage', { name: modal.tag.name })),
+                status.error && h('p', { role: 'alert', className: 'yxsl-error' }, errorText(status.error)),
                 h('button', { className: 'yxsl-btn yxsl-danger', disabled: status.pending, onClick: async () => {
                   if (await mutate({ op: 'remove', id: modal.tag.id })) closeModal();
-                } }, '确认删除标签'))));
+                } }, tr('modal.removeConfirm'))),
+              modal.kind === 'reset' && h(React.Fragment, {},
+                h('p', {}, tr(resetStage === 1 ? 'reset.body' : 'reset.finalBody')),
+                status.error && h('p', { role: 'alert', className: 'yxsl-error' }, errorText(status.error)),
+                h('div', { className: 'yxsl-row', style: { justifyContent: 'flex-end' } },
+                  h('button', { type: 'button', className: 'yxsl-btn', disabled: status.pending, onClick: closeModal }, tr('reset.cancel')),
+                  resetStage === 1
+                    ? h('button', { type: 'button', className: 'yxsl-btn', disabled: status.pending, onClick: () => setResetStage(2) }, tr('reset.continue'))
+                    : h('button', { type: 'button', className: 'yxsl-btn yxsl-danger', disabled: status.pending, onClick: async () => {
+                      if (await mutate({ op: 'reset' })) { setResetStage(1); closeModal(); }
+                    } }, tr('reset.confirm'))))));
         }
         function Overlay() {
           const status = useSource(ui);
@@ -543,18 +847,18 @@ window.__ModuleLoader__.load({
         function put(name, component, extra = {}) {
           ctx.slots.inject(name, () => ctx.slots.register({ name, id: NS, order: 10000, ...extra }, component));
         }
-        put('settings.section', Settings, { label: '会话标签' });
+        put('settings.section', Settings, { label: () => t('section.label'), locale: NS });
         put('settings.section.icon', TagIcon);
-        put('sidebar.session.row.trailing', Marks);
-        put('sidebar.session.row.hover', Hover);
+        put('sidebar.session.row.trailing', Marks, { locale: NS });
+        put('sidebar.session.row.hover', Hover, { locale: NS });
         // Same owner-managed hover strip as Archive (100) and Pin (200).
-        put('sidebar.workspaces.session.row.action', TagButton, { order: 300 });
-        put('shell.overlay', Overlay);
+        put('sidebar.workspaces.session.row.action', TagButton, { order: 300, locale: NS });
+        put('shell.overlay', Overlay, { locale: NS });
         ctx.effect(() => ctx.contextMenus.register({
-          id: NS, target: 'session', order: 10000, observe: () => [data, ui],
-          resolve: ({ sessionId }) => [{ id: 'tags', label: TAG_SUBMENU_LABEL, icon: { key: NS }, separatorBefore: true,
+          id: NS, target: 'session', order: 10000, observe: () => [data, ui, localeState],
+          resolve: ({ sessionId }) => [{ id: 'tags', label: t('submenu.label'), icon: { key: NS }, separatorBefore: true,
             afterContent: true, children: tagActions(sessionId) },
-          ...(idsFor(data.getSnapshot(), sessionId).length ? [{ id: 'clear', label: '清除此会话标签', afterContent: true,
+          ...(idsFor(data.getSnapshot(), sessionId).length ? [{ id: 'clear', label: t('submenu.clear'), afterContent: true,
             icon: { key: `${NS}.clear` }, disabled: ui.getSnapshot().pending,
             run: async () => { await mutate({ op: 'clear', sessionId }); } }] : [])]
         }));
@@ -575,7 +879,8 @@ window.__ModuleLoader__.load({
           if (target?.kind !== 'session') return null;
           const sessionId = target.value?.sessionId;
           if (!sessionId) return null;
-          const action = tagSubmenuIntent(hit, data.getSnapshot(), sessionId);
+          const action = tagSubmenuIntent(hit, data.getSnapshot(), sessionId,
+            { create: t('submenu.create'), clear: t('submenu.clear') });
           if (!action) return null;
           return {
             run: () => {
@@ -676,7 +981,13 @@ window.__ModuleLoader__.load({
             // No CSS hashes, translated heading guesses, or React fiber traversal.
             const labels = [
               ['隐藏已归档', '全部对话（显示已归档）', '仅显示已归档'],
-              ['Hide archived', 'All conversations (show archived)', 'Archived only']
+              ['Hide archived', 'All conversations (show archived)', 'Archived only'],
+              ['アーカイブを非表示', 'すべての会話（アーカイブを表示）', 'アーカイブのみ'],
+              ['Ocultar archivado', 'Todas las conversaciones (mostrar archivadas)', 'Sólo archivado'],
+              ['Masquer les archives', 'Toutes les conversations (afficher les archives)', 'Archivé uniquement'],
+              ['Archiviert ausblenden', 'Alle Gespräche (archiviert anzeigen)', 'Nur archiviert'],
+              ['Скрыть в архиве', 'Все разговоры (показать в архиве)', 'Только в архиве'],
+              ['Ocultar arquivado', 'Todas as conversas (mostrar arquivadas)', 'Somente arquivado'],
             ];
             let menuHost = null;
             for (const menu of document.querySelectorAll('[role="menu"]')) {
