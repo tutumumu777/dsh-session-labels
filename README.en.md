@@ -1,6 +1,10 @@
+<div align="center">
+
 # dsh-session-labels
 
-[<kbd>English</kbd>](README.en.md) | [<kbd>中文</kbd>](README.md)
+**English** · [中文](README.md)
+
+</div>
 
 A plugin for colourful session labels in DeepSeek Harness (DSH). Tag names, colours and session links are stored locally in a SQLite database on the Host; sessions themselves are never modified. No npm dependencies, no external network access, no telemetry.
 
@@ -15,8 +19,18 @@ A plugin for colourful session labels in DeepSeek Harness (DSH). Tag names, colo
 - **Restore initial defaults**: the button at the bottom of the settings page asks for two confirmations, then clears this plugin's labels, session links and all settings and returns to the fresh-install state. Sessions are not deleted and this cannot be undone.
 - **UI language**: settings, menus, dialogs and notices follow DSH's language setting. Chinese and English are available; other languages fall back to English. This README is also available in [Chinese](README.md); use the switch at the top.
 
+### Screenshots
+
+**1 / 3 · Settings page**
+
 ![Settings page](docs/settings.png)
+
+**2 / 3 · Hover button and tag menu**
+
 ![Hover button and tag menu](docs/hover-action.png)
+
+**3 / 3 · Native right-click submenu**
+
 ![Native right-click submenu](docs/context-menu.png)
 
 ## Installation

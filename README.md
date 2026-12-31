@@ -1,6 +1,10 @@
+<div align="center">
+
 # dsh-session-labels
 
-[<kbd>English</kbd>](README.en.md) | [<kbd>中文</kbd>](README.md)
+**中文** · [English](README.en.md)
+
+</div>
 
 给 DSH 会话贴彩色标签的插件。标签名称、颜色和会话关联保存在本机 Host 的 SQLite 中，不修改会话内容；零 npm 依赖，不访问外部网络、不发送遥测。
 
@@ -15,8 +19,18 @@
 - **恢复初始配置**：设置页底部「恢复初始配置」需要两次确认，会清除本插件的标签、会话关联和所有设置，回到首次安装状态；不会删除会话，操作不可撤销。
 - **界面语言**：设置页、菜单、弹窗和提示跟随 DSH 的语言设置，目前提供中文和英文（其他语言回退英文）。本 README 也有 [English](README.en.md) 版本，顶部可切换。
 
+### 界面预览
+
+**1 / 3 · 设置页**
+
 ![设置页](docs/settings.png)
+
+**2 / 3 · 悬浮按钮和标签菜单**
+
 ![悬浮按钮和标签菜单](docs/hover-action.png)
+
+**3 / 3 · 右键二级菜单**
+
 ![右键二级菜单](docs/context-menu.png)
 
 ## 安装
