@@ -252,27 +252,101 @@ window.__ModuleLoader__.load({
       return { ...snapshot, ids, byId: Object.fromEntries(ids.map(id => [id, snapshot.byId[id]])) };
     }
     const filterActive = f => f.untagged || f.ids.length > 0;
+    // 几何工具：从触发元素斜着移向弹出面板时，连接两者的三角形也算安全区，
+    // 避免手稍微斜一点就被判定成“离开菜单”。
+    const rectBounds = rect => {
+      if (!rect) return null;
+      const left = Number(rect.left), right = Number(rect.right), top = Number(rect.top), bottom = Number(rect.bottom);
+      return [left, right, top, bottom].every(Number.isFinite) ? { left, right, top, bottom } : null;
+    };
+    const elementRect = element => {
+      try { return rectBounds(element?.getBoundingClientRect?.()); } catch { return null; }
+    };
+    const pointerPoint = event => Number.isFinite(event?.clientX) && Number.isFinite(event?.clientY)
+      ? { x: event.clientX, y: event.clientY } : null;
+    const pointInRect = (point, rect, pad = 0) => !!point && !!rect
+      && point.x >= rect.left - pad && point.x <= rect.right + pad
+      && point.y >= rect.top - pad && point.y <= rect.bottom + pad;
+    const triangleSign = (point, a, b) => (point.x - b.x) * (a.y - b.y) - (a.x - b.x) * (point.y - b.y);
+    const pointInTriangle = (point, a, b, c) => {
+      const d1 = triangleSign(point, a, b), d2 = triangleSign(point, b, c), d3 = triangleSign(point, c, a);
+      const negative = d1 < 0 || d2 < 0 || d3 < 0, positive = d1 > 0 || d2 > 0 || d3 > 0;
+      return !(negative && positive);
+    };
+    const segmentDistance = (point, a, b) => {
+      const dx = b.x - a.x, dy = b.y - a.y, length = dx * dx + dy * dy;
+      const t = length === 0 ? 0 : Math.max(0, Math.min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / length));
+      return Math.hypot(point.x - (a.x + t * dx), point.y - (a.y + t * dy));
+    };
+    const pointNearTriangle = (point, a, b, c, pad) => pointInTriangle(point, a, b, c)
+      || Math.min(segmentDistance(point, a, b), segmentDistance(point, b, c), segmentDistance(point, c, a)) <= pad;
+    // `from` is the trigger geometry and `to` the panel geometry. The pointer may
+    // travel through the triangle connecting its last trigger point to the panel's
+    // near edge, keeping a slightly diagonal path inside the safe corridor.
+    function pointerInCorridor(point, fromRect, toRect, origin, pad = 8) {
+      const from = rectBounds(fromRect), to = rectBounds(toRect);
+      if (!point || !from || !to) return false;
+      if (pointInRect(point, from, pad) || pointInRect(point, to, pad)) return true;
+      const apex = origin || { x: (from.left + from.right) / 2, y: (from.top + from.bottom) / 2 };
+      let a, b;
+      if (to.top >= from.bottom - 1) { a = { x: to.left, y: to.top }; b = { x: to.right, y: to.top }; }
+      else if (to.bottom <= from.top + 1) { a = { x: to.left, y: to.bottom }; b = { x: to.right, y: to.bottom }; }
+      else if (to.left >= from.right - 1) { a = { x: to.left, y: to.top }; b = { x: to.left, y: to.bottom }; }
+      else if (to.right <= from.left + 1) { a = { x: to.right, y: to.top }; b = { x: to.right, y: to.bottom }; }
+      else return pointInRect(point, {
+        left: Math.min(from.left, to.left), right: Math.max(from.right, to.right),
+        top: Math.min(from.top, to.top), bottom: Math.max(from.bottom, to.bottom),
+      }, pad);
+      return pointNearTriangle(point, apex, a, b, pad);
+    }
     // 自定义标签面板（左键图标入口）复用原生菜单卡片。鼠标在卡片外移动（或离开
-    // 窗口）就延时关闭；卡片上的指针操作会取消这次关闭，触屏/笔的移动不参与判定。
+    // 窗口）就延时关闭；触发按钮与卡片之间的安全通道、卡片上的指针操作都会取消
+    // 这次关闭，触屏/笔的移动不参与判定。
     function autoDismissOnMouseLeave(surface, dismiss, options = {}) {
-      const delay = options.delay ?? 200;
+      const delay = options.delay ?? 300;
       const timers = options.timers ?? { set: (fn, ms) => setTimeout(fn, ms), clear: id => clearTimeout(id) };
       const doc = options.document ?? (typeof document !== 'undefined' ? document : null);
-      let timer = null;
+      const anchor = options.anchor ?? null;
+      const pad = options.pad ?? 8;
+      let timer = null, origin = null, anchorRect = elementRect(anchor);
       const cancel = () => { if (timer !== null) { timers.clear(timer); timer = null; } };
       const schedule = () => {
         if (timer !== null) return;
         timer = timers.set(() => { timer = null; try { dismiss?.(); } catch { /* 菜单可能已自行关闭 */ } }, delay);
       };
-      const inside = event => surface.contains?.(event?.target) === true;
+      const anchorConnected = () => anchor?.isConnected !== false;
+      const readAnchorRect = () => {
+        if (anchor && anchorConnected()) {
+          const next = elementRect(anchor);
+          if (next) anchorRect = next;
+        }
+        return anchorRect;
+      };
+      const insideSurface = event => surface.contains?.(event?.target) === true;
+      const insideAnchor = event => anchorConnected() && anchor?.contains?.(event?.target) === true;
+      const safe = event => {
+        if (insideSurface(event) || insideAnchor(event)) return true;
+        const point = pointerPoint(event);
+        if (!point) return false;
+        const surfaceRect = elementRect(surface);
+        if (pointInRect(point, surfaceRect, 2)) return true;
+        const trigger = readAnchorRect();
+        if (pointInRect(point, trigger, 2)) return true;
+        return pointerInCorridor(point, trigger, surfaceRect, origin, pad);
+      };
       const move = event => {
         if (event?.pointerType && event.pointerType !== 'mouse') return;
-        if (inside(event)) cancel(); else schedule();
+        if (insideAnchor(event)) { const point = pointerPoint(event); if (point) origin = point; cancel(); return; }
+        if (insideSurface(event)) { cancel(); return; }
+        if (safe(event)) { cancel(); return; }
+        schedule();
       };
       const enter = () => cancel();
-      const down = event => { if (inside(event)) cancel(); };
+      const down = event => { if (insideSurface(event)) cancel(); };
       const leave = event => {
         if (event?.pointerType && event.pointerType !== 'mouse') return;
+        if (event?.relatedTarget && (surface.contains?.(event.relatedTarget)
+          || (anchorConnected() && anchor?.contains?.(event.relatedTarget)))) { cancel(); return; }
         schedule();
       };
       // 卡片自身的 pointerleave 在指针离开时立即计时，即使之后不再有任何移动事件，
@@ -355,6 +429,148 @@ window.__ModuleLoader__.load({
       doc?.addEventListener?.('click', click, true);
       return () => doc?.removeEventListener?.('click', click, true);
     }
+    // 原生子菜单在指针滑过同级其他菜单行时会立即收起，并且只给 200ms 的移出宽限。
+    // 标签子菜单经常位于「清除此会话标签」行上方，斜向移向右侧子菜单会经过该行而被
+    // 原生逻辑误判为离开。这里只在标签子菜单展开期间接管：按触发行的指针最后位置
+    // 与子菜单近侧边形成的通道判定是否仍在移向子菜单，真正离开通道后延 300ms 收起。
+    function tagSubmenuState(doc) {
+      const row = doc?.querySelector?.('[data-context-menu] button[role="menuitem"][aria-haspopup="menu"][aria-expanded="true"]');
+      if (!row || !TAG_SUBMENU_LABELS.includes(rowText(row))) return null;
+      const card = row.closest?.('[data-context-menu]');
+      if (!card || card.contains?.(row) !== true) return null;
+      const panels = [...(doc?.querySelectorAll?.('[role="menu"][data-submenu-layout]') ?? [])];
+      const panel = panels.find(item => item !== card && item.getAttribute?.('data-submenu-layout') === 'side');
+      if (!panel || panel === card) return null;
+      return { row, card, panel };
+    }
+    function guardTagSubmenuHover(doc, options = {}) {
+      const delay = options.delay ?? 300;
+      const pad = options.pad ?? 8;
+      const timers = options.timers ?? { set: (fn, ms) => setTimeout(fn, ms), clear: id => clearTimeout(id) };
+      let state = null, timer = null, engaged = false, origin = null, forcing = false;
+      const cancel = () => { if (timer !== null) { timers.clear(timer); timer = null; } };
+      const reset = () => { cancel(); state = null; engaged = false; origin = null; };
+      const valid = () => {
+        if (!state) return false;
+        if (state.row.isConnected === false || state.card.isConnected === false || state.panel.isConnected === false) return false;
+        if (state.row.getAttribute?.('aria-expanded') !== 'true') return false;
+        return state.panel.getAttribute?.('data-submenu-layout') === 'side';
+      };
+      const inside = (element, target) => element?.contains?.(target) === true;
+      const note = event => {
+        if (!state) return;
+        const target = event?.target, point = pointerPoint(event);
+        if (inside(state.row, target) || pointInRect(point, elementRect(state.row), 2)) {
+          engaged = true;
+          if (point) origin = point;
+        } else if (inside(state.panel, target) || pointInRect(point, elementRect(state.panel), 2)) {
+          engaged = true;
+        }
+      };
+      const refresh = event => {
+        if (state && !valid()) reset();
+        const found = tagSubmenuState(doc);
+        if (!found) { reset(); return null; }
+        const changed = !state || state.row !== found.row || state.card !== found.card || state.panel !== found.panel;
+        if (changed) { cancel(); state = found; engaged = false; origin = null; }
+        if (!valid()) { reset(); return null; }
+        if (event) note(event);
+        return state;
+      };
+      const tagsRow = target => {
+        const row = target?.closest?.('button[role="menuitem"][aria-haspopup="menu"]');
+        return row && row.closest?.('[data-context-menu]') && TAG_SUBMENU_LABELS.includes(rowText(row)) ? row : null;
+      };
+      const related = target => target?.closest?.('[data-context-menu], [role="menu"], button[role="menuitem"][aria-haspopup="menu"]');
+      const collapse = found => {
+        if (!found) return;
+        const rows = [...(found.card.querySelectorAll?.('button[role="menuitem"]') ?? [])];
+        // 原生 collapseFrom 会把任意非子菜单行上的 pointerover 当作离开标签父行；
+        // 主动派发一次给同级行，复用原生收起逻辑（同时正确处理焦点归还）。
+        const other = rows.find(row => row !== found.row
+          && !row.hasAttribute?.('aria-haspopup') && !row.hasAttribute?.('data-menu-back'));
+        if (!other) return;
+        forcing = true;
+        try {
+          const view = doc?.defaultView;
+          const Ctor = view?.PointerEvent ?? (typeof PointerEvent !== 'undefined' ? PointerEvent : null);
+          const init = { bubbles: true, cancelable: true, pointerType: 'mouse', relatedTarget: found.panel };
+          const event = Ctor ? new Ctor('pointerover', init)
+            : Object.assign(new Event('pointerover', { bubbles: true, cancelable: true }), { pointerType: 'mouse', relatedTarget: found.panel });
+          other.dispatchEvent?.(event);
+        } catch { /* 原生菜单可能已关闭 */ }
+        finally { forcing = false; }
+      };
+      const arm = () => {
+        if (!state || !engaged || timer !== null) return;
+        timer = timers.set(() => {
+          timer = null;
+          if (!state || !valid()) { reset(); return; }
+          const found = state;
+          collapse(found);
+          reset();
+        }, delay);
+      };
+      const over = event => {
+        if (forcing) return;
+        if (event?.pointerType && event.pointerType !== 'mouse') return;
+        const target = event?.target;
+        if (state && !valid()) reset();
+        if (!state) { if (related(target)) refresh(event); if (!state) return; }
+        else if (related(target)) refresh(event);
+        if (!state) return;
+        if (inside(state.row, target) || inside(state.panel, target)) { note(event); cancel(); return; }
+        if (engaged && inside(state.card, target)) event.stopPropagation?.();
+      };
+      const out = event => {
+        if (forcing) return;
+        if (event?.pointerType && event.pointerType !== 'mouse') return;
+        const target = event?.target;
+        if (state && !valid()) reset();
+        if (!state) { if (tagsRow(target) || related(target)) refresh(event); if (!state) return; }
+        else if (tagsRow(target) || related(target)) refresh(event);
+        if (!state) return;
+        if (inside(state.row, target) || inside(state.panel, target)) {
+          note(event);
+          event.stopPropagation?.();
+        }
+      };
+      const move = event => {
+        if (event?.pointerType && event.pointerType !== 'mouse') return;
+        if (state && !valid()) reset();
+        const target = event?.target, point = pointerPoint(event);
+        if (!state) {
+          if (!related(target)) return;
+          refresh(event);
+          if (!state) return;
+        }
+        if (inside(state.row, target) || pointInRect(point, elementRect(state.row), pad)) {
+          engaged = true; if (point) origin = point; cancel(); return;
+        }
+        if (inside(state.panel, target) || pointInRect(point, elementRect(state.panel), pad)) {
+          engaged = true; cancel(); return;
+        }
+        if (!engaged) return;
+        if (pointerInCorridor(point, elementRect(state.row), elementRect(state.panel), origin, pad)) { cancel(); return; }
+        arm();
+      };
+      const leaveWindow = event => {
+        if (event?.pointerType && event.pointerType !== 'mouse') return;
+        if (!state || !valid()) { reset(); return; }
+        if (engaged) arm();
+      };
+      doc?.addEventListener?.('pointerover', over, true);
+      doc?.addEventListener?.('pointerout', out, true);
+      doc?.addEventListener?.('pointermove', move, true);
+      doc?.documentElement?.addEventListener?.('pointerleave', leaveWindow, true);
+      return () => {
+        reset();
+        doc?.removeEventListener?.('pointerover', over, true);
+        doc?.removeEventListener?.('pointerout', out, true);
+        doc?.removeEventListener?.('pointermove', move, true);
+        doc?.documentElement?.removeEventListener?.('pointerleave', leaveWindow, true);
+      };
+    }
     // 原生菜单把 Tab 当作“选定当前行”；标签面板是多选控件，Tab 只移动焦点。
     // 在捕获阶段处理，避免焦点跳到页面背后或误触禁用项，并在面板内循环。
     function handleTagMenuTab(event, root, document) {
@@ -432,7 +648,7 @@ window.__ModuleLoader__.load({
 .yxsl-settings{max-width:760px;font-size:13px;line-height:1.5}.yxsl-lead{display:flex;flex-direction:column;gap:4px;margin:0 0 4px}.yxsl-actions{display:flex;padding-top:12px}.yxsl-card{padding:4px 0 0}.yxsl-field{display:flex;flex-direction:column;gap:6px;padding:12px 0;border-bottom:0.5px solid var(--dsw-alias-border-l2,#8883)}.yxsl-fieldhead{display:flex;align-items:center;gap:8px}.yxsl-switch{display:inline-flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap}.yxsl-switch input{margin:0}.yxsl-label{flex:1;min-width:0;font-size:13px;font-weight:500;line-height:1.5}.yxsl-tagrow{display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:0.5px solid var(--dsw-alias-border-l2,#8882)}.yxsl-tagrow:last-child{border-bottom:0}.yxsl-order{display:inline-flex}.yxsl-order button{width:24px;height:24px;padding:0}.yxsl button.yxsl-count,.yxsl span.yxsl-count{border:0;background:none;padding:0;font-size:12px;line-height:1.5;font-weight:400;color:var(--dsw-alias-label-tertiary,#888);opacity:1;text-align:left}.yxsl button.yxsl-unlink{width:22px;height:22px;padding:0;display:inline-flex;align-items:center;justify-content:center;line-height:0;flex:none;color:var(--dsw-alias-label-tertiary,#888)}.yxsl-sessions{display:flex;flex-direction:column;padding:2px 0 8px}.yxsl-session{display:flex;align-items:center;gap:8px;min-width:0;padding:6px 0}.yxsl-session b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.yxsl-mark{flex:none;border-radius:4px;padding:0 5px;font-size:11px;line-height:18px;color:var(--dsw-alias-label-secondary,#666);background:var(--dsw-alias-bg-layer-4,#8881)}
 .yxsl-backdrop{position:fixed;inset:0;z-index:2200;background:#0004;display:grid;place-items:center;padding:20px}.yxsl-dialog{background:var(--dsw-specific-menu,#fff);color:var(--dsw-alias-label-primary,#222);border:1px solid var(--dsw-alias-border-l1,#8884);border-radius:16px;padding:22px;width:min(440px,100%);max-height:85vh;overflow:auto;box-shadow:0 20px 80px #0004;font-size:13px;line-height:1.5}.yxsl-dialog h2{font-size:15px;font-weight:600;margin:0}.yxsl-error{color:var(--dsw-alias-label-error,#e44848);font-size:12px;line-height:1.5;white-space:pre-wrap}.yxsl-danger{color:var(--dsw-alias-label-error,#e44848)!important}
 .yxsl-filter{padding:0;font-size:13px;line-height:20px;font-weight:400;color:var(--dsw-alias-label-primary)}.yxsl-filter:before{content:'';display:block;height:.5px;margin:3px 8px;background:var(--dsw-alias-border-l2,#8883)}.yxsl-filterlabel,.yxsl-filterhint{padding:3px 8px;font-size:11px;line-height:15px;font-weight:400;color:var(--dsw-alias-label-tertiary,#888)}.yxsl-filterhint{margin:0}.yxsl-filterlist{max-height:210px;overflow:auto;display:flex;flex-direction:column}.yxsl-filteritem{border:0;background:transparent;text-align:left;display:flex;align-items:center;gap:6px;width:100%;min-height:30px;padding:4px 8px;border-radius:var(--dsw-radius-md,8px);font-size:13px;line-height:20px;font-weight:400}.yxsl-filteritem:hover,.yxsl-filteritem:focus-visible{background:var(--dsw-alias-interactive-bg-hover,#8882);outline:none}.yxsl-filtericon,.yxsl-filtercheck{display:inline-flex;flex:none;width:14px;height:14px;align-items:center;justify-content:center}.yxsl-filtercheck{margin-inline-start:auto}.yxsl-filter select{height:30px;font-size:13px;line-height:20px}
-.yxsl-tagmenu{display:flex;flex-direction:column;width:240px;max-width:100%}.yxsl-tagmenuitem{display:flex;align-items:center;gap:6px;width:100%;min-height:34px;padding:6px 8px;border:0;border-radius:var(--dsw-radius-md,8px);background:transparent;color:var(--dsw-alias-label-primary,#222);cursor:pointer;font-size:13px;line-height:20px;text-align:left}.yxsl-tagmenuitem:focus-visible:not(:disabled):not([aria-disabled="true"]){background:var(--dsw-alias-interactive-bg-hover,#8882);outline:none}.yxsl-tagmenuitem:disabled,.yxsl-tagmenuitem[aria-disabled="true"]{opacity:.4;cursor:not-allowed}@media (hover:hover){.yxsl-tagmenuitem:hover:not(:disabled):not([aria-disabled="true"]){background:var(--dsw-alias-interactive-bg-hover,#8882)}}.yxsl-tagmenuicon,.yxsl-tagmenucheck{display:inline-flex;flex:none;width:14px;height:14px;align-items:center;justify-content:center}.yxsl-tagmenuicon{color:var(--dsw-alias-menu-icon,#888)}.yxsl-tagmenuplus{display:inline-flex;flex:none;width:14px;height:14px;align-items:center;justify-content:center;font-size:16px;line-height:1;color:var(--dsw-alias-menu-icon,#888)}.yxsl-tagmenulabel{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.yxsl-tagmenucheck{margin-inline-start:auto;color:var(--dsw-alias-label-primary,#222)}.yxsl-tagmenuseparator{height:.5px;margin:3px 8px;background:var(--dsw-alias-border-l2,#8883)}
+.yxsl-tagmenu{display:flex;flex-direction:column;width:max-content;min-width:min(136px,calc(100vw - 32px));max-width:min(352px,calc(100vw - 32px))}.yxsl-tagmenuitem{display:flex;align-items:center;gap:6px;width:100%;min-height:34px;padding:6px 8px;border:0;border-radius:var(--dsw-radius-md,8px);background:transparent;color:var(--dsw-alias-label-primary,#222);cursor:pointer;font-size:13px;line-height:20px;text-align:left}.yxsl-tagmenuitem:focus-visible:not(:disabled):not([aria-disabled="true"]){background:var(--dsw-alias-interactive-bg-hover,#8882);outline:none}.yxsl-tagmenuitem:disabled,.yxsl-tagmenuitem[aria-disabled="true"]{opacity:.4;cursor:not-allowed}@media (hover:hover){.yxsl-tagmenuitem:hover:not(:disabled):not([aria-disabled="true"]){background:var(--dsw-alias-interactive-bg-hover,#8882)}}.yxsl-tagmenuicon,.yxsl-tagmenucheck{display:inline-flex;flex:none;width:14px;height:14px;align-items:center;justify-content:center}.yxsl-tagmenuicon{color:var(--dsw-alias-menu-icon,#888)}.yxsl-tagmenuplus{display:inline-flex;flex:none;width:14px;height:14px;align-items:center;justify-content:center;font-size:16px;line-height:1;color:var(--dsw-alias-menu-icon,#888)}.yxsl-tagmenulabel{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.yxsl-tagmenucheck{margin-inline-start:auto;color:var(--dsw-alias-label-primary,#222)}.yxsl-tagmenuseparator{height:.5px;margin:3px 8px;background:var(--dsw-alias-border-l2,#8883)}
 .yxsl-marks{display:inline-flex;gap:3px;align-items:center;flex:none}.yxsl-title-color{color:var(--yxsl-color)!important}
 .yxsl-row-action{flex:none;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;margin:-4px;border:0;border-radius:var(--dsw-radius-xs);padding:0;background:transparent;cursor:pointer;color:var(--dsw-alias-label-tertiary)}.yxsl-row-action:focus-visible{outline-offset:-2px}@media (hover:hover){.yxsl-row-action:hover{color:var(--dsw-alias-label-primary)}}
 .yxsl-empty{padding:18px 0;text-align:center;color:var(--dsw-alias-label-tertiary,#888)}
@@ -441,10 +657,11 @@ window.__ModuleLoader__.load({
       // Exposed pure helpers permit regression tests without a browser or private APIs.
       matches, filterSnapshot, autoDismissOnMouseLeave, handleTagMenuTab,
       tagSubmenuClick, tagSubmenuIntent, guardTagSubmenuClicks,
+      pointerInCorridor, tagSubmenuState, guardTagSubmenuHover,
       protectOrder, filterSearch, sessionRows,
       inject: ['slots', 'contextMenus', 'uiWorkspace', 'locale'],
       apply(ctx) {
-        let alive = true, reading, requestSerial = 0, timer;
+        let alive = true, reading, requestSerial = 0, timer, tagTrigger = null;
         const data = source(EMPTY), sessions = source({ ready: false, items: [], archived: [] });
         const ui = source({ loading: true, error: null, pending: false, modal: null, menuHost: null, adapter: false, expanded: [] });
         const filter = source({ ids: [], mode: 'any', untagged: false });
@@ -715,6 +932,7 @@ window.__ModuleLoader__.load({
               event.stopPropagation();
               const button = event.currentTarget, rect = button.getBoundingClientRect();
               button.focus({ preventScroll: true });
+              tagTrigger = button;
               ctx.contextMenus.open({ kind: NS, value: { sessionId, displayTitle } }, { x: rect.left, y: rect.bottom });
             } }, h(TagIcon, { size: 14 }));
         }
@@ -768,7 +986,8 @@ window.__ModuleLoader__.load({
               ?? root.current?.closest?.('[role="menu"]')
               ?? root.current;
             if (!surface) return;
-            return autoDismissOnMouseLeave(surface, () => dismissRef.current?.());
+            const anchor = tagTrigger && tagTrigger.isConnected !== false ? tagTrigger : null;
+            return autoDismissOnMouseLeave(surface, () => dismissRef.current?.(), { anchor });
           }, [sessionId]);
           if (!sessionId) return null;
           const assigned = idsFor(state, sessionId);
@@ -899,6 +1118,7 @@ window.__ModuleLoader__.load({
             },
           };
         }));
+        ctx.effect(() => guardTagSubmenuHover(document));
 
         // Narrow compatibility seam: decorate the existing workspace component and its
         // useSessions input BEFORE grouping/watermarks; never mutate the Host list.

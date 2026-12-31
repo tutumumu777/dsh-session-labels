@@ -224,6 +224,267 @@ test('mouse outside the tag panel schedules a close; pointer input inside cancel
   assert.deepEqual([Object.keys(surfaceListeners), Object.keys(docListeners), Object.keys(rootListeners)], [[], [], []]);
 });
 
+test('tag panel travel corridor covers diagonal movement from the trigger to the panel', () => {
+  let plugin;
+  vm.runInNewContext(readFileSync(new URL('../client.js', import.meta.url), 'utf8'), {
+    window: { __ModuleLoader__: { load(spec) { plugin = spec.factory(() => ({})); } } },
+  });
+  const { pointerInCorridor } = plugin;
+  const anchor = { left: 120, right: 144, top: 230, bottom: 254 };
+  const surface = { left: 120, right: 360, top: 258, bottom: 500 };
+  const origin = { x: 132, y: 242 };
+  assert.equal(pointerInCorridor({ x: 132, y: 242 }, anchor, surface, origin), true, 'on the trigger');
+  assert.equal(pointerInCorridor({ x: 132, y: 256 }, anchor, surface, origin), true, 'straight down across the gap');
+  assert.equal(pointerInCorridor({ x: 200, y: 256 }, anchor, surface, origin), true, 'diagonal toward the panel');
+  assert.equal(pointerInCorridor({ x: 200, y: 300 }, anchor, surface, origin), true, 'inside the panel');
+  assert.equal(pointerInCorridor({ x: 60, y: 250 }, anchor, surface, origin), false, 'moving left away');
+  assert.equal(pointerInCorridor({ x: 420, y: 256 }, anchor, surface, origin), false, 'moving right beyond the panel');
+  assert.equal(pointerInCorridor({ x: 132, y: 180 }, anchor, surface, origin), false, 'moving up away');
+  const row = { left: 300, right: 560, top: 640, bottom: 674 };
+  const panel = { left: 564, right: 780, top: 640, bottom: 900 };
+  const rowOrigin = { x: 450, y: 657 };
+  assert.equal(pointerInCorridor({ x: 500, y: 690 }, row, panel, rowOrigin), true,
+    'diagonal path across the sibling row toward a right-side submenu');
+  assert.equal(pointerInCorridor({ x: 520, y: 675 }, row, panel, rowOrigin), true);
+  assert.equal(pointerInCorridor({ x: 350, y: 850 }, row, panel, rowOrigin), false, 'far below the parent row');
+  const leftPanel = { left: 100, right: 296, top: 640, bottom: 900 };
+  assert.equal(pointerInCorridor({ x: 280, y: 690 }, row, leftPanel, { x: 300, y: 657 }), true,
+    'left-side submenu fallback');
+});
+
+test('tag popup stays open while the pointer crosses from the trigger into the panel', () => {
+  let plugin;
+  vm.runInNewContext(readFileSync(new URL('../client.js', import.meta.url), 'utf8'), {
+    window: { __ModuleLoader__: { load(spec) { plugin = spec.factory(() => ({})); } } },
+  });
+  const { autoDismissOnMouseLeave } = plugin;
+  const surfaceListeners = {}, docListeners = {}, rootListeners = {};
+  const record = listeners => ({
+    addEventListener(type, fn, options) { listeners[type] = { fn, capture: options === true }; },
+    removeEventListener(type, fn, options) {
+      assert.equal(options === true, listeners[type]?.capture === true, 'removal matches the capture flag');
+      delete listeners[type];
+    },
+  });
+  const card = { id: 'card', getBoundingClientRect: () => ({ left: 120, right: 360, top: 258, bottom: 500 }) };
+  const cardChild = { id: 'card-child' };
+  card.contains = node => node === card || node === cardChild;
+  const icon = { id: 'icon' };
+  const anchor = {
+    id: 'anchor', isConnected: true,
+    contains: node => node === icon || node === anchor,
+    getBoundingClientRect: () => ({ left: 120, right: 144, top: 230, bottom: 254 }),
+  };
+  const outside = { id: 'outside' };
+  const surface = { ...record(surfaceListeners), contains: card.contains, getBoundingClientRect: card.getBoundingClientRect };
+  const document = { ...record(docListeners), documentElement: record(rootListeners), querySelector: () => null };
+  const pending = new Map();
+  const delays = [];
+  let nextTimer = 0, disposed = 0;
+  const timers = {
+    set(fn, ms) {
+      delays.push(ms);
+      const id = ++nextTimer;
+      pending.set(id, () => { pending.delete(id); fn(); });
+      return id;
+    },
+    clear(id) { pending.delete(id); },
+  };
+  const stop = autoDismissOnMouseLeave(surface, () => { disposed++; }, { timers, document, anchor });
+  docListeners.pointermove.fn({ pointerType: 'mouse', target: icon, clientX: 132, clientY: 242 });
+  docListeners.pointermove.fn({ pointerType: 'mouse', target: icon, clientX: 134, clientY: 244 });
+  assert.equal(pending.size, 0, 'the trigger itself is part of the safe region');
+  docListeners.pointermove.fn({ pointerType: 'mouse', target: outside, clientX: 150, clientY: 256 });
+  assert.equal(pending.size, 0, 'the corridor between the trigger and the panel stays safe');
+  docListeners.pointermove.fn({ pointerType: 'mouse', target: cardChild, clientX: 200, clientY: 280 });
+  assert.equal(pending.size, 0);
+  docListeners.pointermove.fn({ pointerType: 'mouse', target: outside, clientX: 60, clientY: 250 });
+  assert.equal(pending.size, 1);
+  assert.equal(delays.at(-1), 300, 'the default grace is 300ms');
+  docListeners.pointermove.fn({ pointerType: 'mouse', target: cardChild, clientX: 200, clientY: 280 });
+  assert.equal(pending.size, 0, 'returning to the panel cancels the close');
+  docListeners.pointermove.fn({ pointerType: 'mouse', target: outside, clientX: 60, clientY: 250 });
+  assert.equal(pending.size, 1);
+  surfaceListeners.pointerleave.fn({ pointerType: 'mouse', relatedTarget: icon });
+  assert.equal(pending.size, 0, 'leaving the panel toward the trigger cancels');
+  docListeners.pointermove.fn({ pointerType: 'mouse', target: icon, clientX: 132, clientY: 242 });
+  anchor.isConnected = false;
+  docListeners.pointermove.fn({ pointerType: 'mouse', target: outside, clientX: 150, clientY: 256 });
+  assert.equal(pending.size, 0, 'cached trigger geometry keeps the corridor safe after the hover strip detaches');
+  docListeners.pointermove.fn({ pointerType: 'mouse', target: outside, clientX: 60, clientY: 250 });
+  docListeners.pointermove.fn({ pointerType: 'mouse', target: outside, clientX: 40, clientY: 250 });
+  assert.equal(pending.size, 1, 'additional outside movement does not restart the grace timer');
+  [...pending.values()][0]();
+  assert.equal(disposed, 1);
+  stop();
+  assert.deepEqual([Object.keys(surfaceListeners), Object.keys(docListeners), Object.keys(rootListeners)], [[], [], []]);
+});
+
+test('tag submenu state requires our expanded Labels row and a side panel', () => {
+  let plugin;
+  vm.runInNewContext(readFileSync(new URL('../client.js', import.meta.url), 'utf8'), {
+    window: { __ModuleLoader__: { load(spec) { plugin = spec.factory(() => ({})); } } },
+  });
+  const { tagSubmenuState } = plugin;
+  const row = { textContent: '标签', closest: selector => selector === '[data-context-menu]' ? card : null };
+  const card = { contains: node => node === row };
+  const side = { id: 'side', getAttribute: name => name === 'data-submenu-layout' ? 'side' : null };
+  const page = { id: 'page', getAttribute: name => name === 'data-submenu-layout' ? 'page' : null };
+  const doc = { querySelector: () => row, querySelectorAll: () => [side] };
+  let found = tagSubmenuState(doc);
+  assert.equal(found.row, row);
+  assert.equal(found.card, card);
+  assert.equal(found.panel, side);
+  doc.querySelectorAll = () => [page];
+  assert.equal(tagSubmenuState(doc), null, 'single-panel page mode keeps native behavior');
+  doc.querySelectorAll = () => [side];
+  row.textContent = '其他';
+  assert.equal(tagSubmenuState(doc), null, 'a foreign expanded row is left alone');
+  row.textContent = 'Labels';
+  const outsideCard = { contains: () => false };
+  assert.equal(tagSubmenuState({ querySelector: () => row, querySelectorAll: () => [side] }) !== null, true);
+  row.closest = selector => selector === '[data-context-menu]' ? outsideCard : null;
+  assert.equal(tagSubmenuState(doc), null, 'a row outside its context menu card is ignored');
+});
+
+test('tag submenu hover guard keeps the child open across sibling rows until the pointer leaves', () => {
+  let plugin;
+  vm.runInNewContext(readFileSync(new URL('../client.js', import.meta.url), 'utf8'), {
+    window: { __ModuleLoader__: { load(spec) { plugin = spec.factory(() => ({})); } } },
+  });
+  const { guardTagSubmenuHover } = plugin;
+  const listeners = {}, rootListeners = {};
+  const record = map => ({
+    addEventListener(type, fn, capture) { map[type] = { fn, capture: capture === true }; },
+    removeEventListener(type, fn, capture) {
+      assert.equal(map[type]?.fn, fn, 'removal uses the registered callback');
+      assert.equal(capture === true, map[type]?.capture === true, 'removal matches the capture flag');
+      delete map[type];
+    },
+  });
+  const rowRect = { left: 300, right: 560, top: 640, bottom: 674 };
+  const panelRect = { left: 564, right: 780, top: 640, bottom: 900 };
+  let layout = 'side', open = true, dispatched = [];
+  const panelTarget = { id: 'panel-target' };
+  const labelTarget = {
+    id: 'labels-text',
+    closest(selector) {
+      if (selector === 'button[role="menuitem"][aria-haspopup="menu"]') return row;
+      if (selector.includes('[data-context-menu]')) return row;
+      return null;
+    },
+  };
+  const otherRow = {
+    id: 'other-row', hasAttribute: () => false, getAttribute: () => null,
+    getBoundingClientRect: () => ({ left: 300, right: 560, top: 674, bottom: 708 }),
+    dispatchEvent(event) { dispatched.push(event); },
+    closest(selector) {
+      if (selector === 'button[role="menuitem"][aria-haspopup="menu"]') return null;
+      return selector.includes('[data-context-menu]') ? card : null;
+    },
+  };
+  const row = {
+    id: 'labels-row', textContent: '标签', isConnected: true,
+    hasAttribute: name => name === 'aria-haspopup',
+    getAttribute: name => name === 'aria-expanded' ? 'true' : null,
+    getBoundingClientRect: () => rowRect,
+    contains: node => node === row || node === labelTarget,
+    closest(selector) {
+      if (selector === 'button[role="menuitem"][aria-haspopup="menu"]') return row;
+      if (selector.includes('[data-context-menu]')) return card;
+      return null;
+    },
+  };
+  const panel = {
+    id: 'submenu', isConnected: true,
+    getAttribute: name => name === 'data-submenu-layout' ? layout : null,
+    getBoundingClientRect: () => panelRect,
+    contains: node => node === panel || node === panelTarget,
+  };
+  const card = {
+    id: 'parent-card', isConnected: true,
+    contains: node => node === row || node === labelTarget || node === otherRow,
+    querySelectorAll: selector => selector === 'button[role="menuitem"]' ? [row, otherRow] : [],
+  };
+  const labelLeaveTarget = labelTarget;
+  panelTarget.closest = selector => {
+    if (selector.includes('[role="menu"]')) return panel;
+    if (selector === 'button[role="menuitem"][aria-haspopup="menu"]') return null;
+    return null;
+  };
+  const outside = { closest: () => null };
+  const document = {
+    ...record(listeners),
+    documentElement: record(rootListeners),
+    querySelector: selector => open ? row : null,
+    querySelectorAll: selector => open ? [panel] : [],
+    defaultView: {
+      PointerEvent: class {
+        constructor(type, init) { this.type = type; Object.assign(this, init); }
+      },
+    },
+  };
+  const pending = new Map();
+  const delays = [];
+  let nextTimer = 0;
+  const timers = {
+    set(fn, ms) {
+      delays.push(ms);
+      const id = ++nextTimer;
+      pending.set(id, () => { pending.delete(id); fn(); });
+      return id;
+    },
+    clear(id) { pending.delete(id); },
+  };
+  const stop = guardTagSubmenuHover(document, { timers });
+  assert.equal(listeners.pointermove.capture, true);
+  assert.equal(listeners.pointerover.capture, true);
+  assert.equal(listeners.pointerout.capture, true);
+  assert.equal(rootListeners.pointerleave.capture, true);
+  document.querySelector; // keep the document helper visible
+  listeners.pointerover.fn({ pointerType: 'mouse', target: labelTarget, clientX: 450, clientY: 657 });
+  const leave = { pointerType: 'mouse', target: labelLeaveTarget, relatedTarget: otherRow, clientX: 450, clientY: 675, stopPropagation() { this.stopped = true; } };
+  listeners.pointerout.fn(leave);
+  assert.equal(leave.stopped, true, 'leaving the Labels row toward a sibling row does not arm native collapse');
+  const clear = { pointerType: 'mouse', target: otherRow, clientX: 450, clientY: 690, stopPropagation() { this.stopped = true; } };
+  listeners.pointerover.fn(clear);
+  assert.equal(clear.stopped, true, 'crossing the sibling clear row does not collapse the submenu');
+  listeners.pointermove.fn({ pointerType: 'mouse', target: otherRow, clientX: 500, clientY: 690 });
+  assert.equal(pending.size, 0, 'diagonal travel through the sibling row stays inside the corridor');
+  const panelLeave = { pointerType: 'mouse', target: panelTarget, relatedTarget: otherRow, stopPropagation() { this.stopped = true; } };
+  listeners.pointerout.fn(panelLeave);
+  assert.equal(panelLeave.stopped, true, 'leaving the submenu panel is managed by the guard');
+  listeners.pointermove.fn({ pointerType: 'mouse', target: outside, clientX: 100, clientY: 400 });
+  assert.equal(pending.size, 1);
+  assert.equal(delays.at(-1), 300, 'the guard uses a 300ms grace');
+  listeners.pointermove.fn({ pointerType: 'mouse', target: outside, clientX: 90, clientY: 380 });
+  assert.equal(pending.size, 1, 'additional outside movement does not restart the grace timer');
+  listeners.pointermove.fn({ pointerType: 'mouse', target: panelTarget, clientX: 600, clientY: 700 });
+  assert.equal(pending.size, 0, 'returning to the submenu cancels the pending collapse');
+  listeners.pointermove.fn({ pointerType: 'mouse', target: outside, clientX: 100, clientY: 400 });
+  assert.equal(pending.size, 1);
+  [...pending.values()][0]();
+  assert.equal(dispatched.length, 1);
+  assert.equal(dispatched[0].type, 'pointerover');
+  assert.equal(dispatched[0].bubbles, true);
+  assert.equal(dispatched[0].pointerType, 'mouse');
+  assert.equal(dispatched[0].relatedTarget, panel, 'the collapse event targets a sibling row through native collapseFrom');
+  listeners.pointermove.fn({ pointerType: 'mouse', target: outside, clientX: 100, clientY: 400 });
+  assert.equal(pending.size, 0, 'no hover tracking remains once the submenu state is reset');
+  const keyboardOver = { pointerType: 'mouse', target: otherRow, clientX: 100, clientY: 400, stopPropagation() { this.stopped = true; } };
+  listeners.pointerover.fn(keyboardOver);
+  assert.equal(keyboardOver.stopped, undefined, 'a keyboard-opened submenu keeps native pointer collapse until hovered');
+  listeners.pointermove.fn({ pointerType: 'mouse', target: outside, clientX: 100, clientY: 400 });
+  assert.equal(pending.size, 0, 'pointer movement before engaging the Labels row never closes a keyboard-opened submenu');
+  listeners.pointerover.fn({ pointerType: 'mouse', target: labelTarget, clientX: 450, clientY: 657 });
+  layout = 'page';
+  const pageOver = { pointerType: 'mouse', target: otherRow, clientX: 450, clientY: 690, stopPropagation() { this.stopped = true; } };
+  listeners.pointerover.fn(pageOver);
+  assert.equal(pageOver.stopped, undefined, 'single-panel page layout keeps native interaction');
+  stop();
+  assert.deepEqual([Object.keys(listeners), Object.keys(rootListeners)], [[], []]);
+});
+
 test('Tab moves focus inside the tag panel instead of toggling the row', () => {
   let plugin;
   vm.runInNewContext(readFileSync(new URL('../client.js', import.meta.url), 'utf8'), {
@@ -427,9 +688,12 @@ test('tag submenu click detection ignores context menu parents and back rows', (
   assert.equal(tagSubmenuClick(doc, { target: { closest: () => null } }), null);
 });
 
-test('tag panel width stays fixed for the left-click popup', () => {
+test('tag panel width follows its content within the native menu bounds', () => {
   const css = readFileSync(new URL('../client.js', import.meta.url), 'utf8');
-  assert.match(css, /\.yxsl-tagmenu\{[^}]*width:240px/);
+  assert.match(css, /\.yxsl-tagmenu\{[^}]*width:max-content/);
+  assert.match(css, /\.yxsl-tagmenu\{[^}]*min-width:min\(136px/);
+  assert.match(css, /\.yxsl-tagmenu\{[^}]*max-width:min\(352px/);
+  assert.doesNotMatch(css, /\.yxsl-tagmenu\{[^}]*width:240px/);
 });
 
 test('session clear action uses a registered horizontal strike-through tag icon', () => {
